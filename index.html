@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#1f3a5f">
+  <title>Controllo tecnici FISG</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="testata">
+    <h1>Controllo tecnici FISG</h1>
+    <button id="esci" class="link" hidden>Esci</button>
+  </header>
+
+  <main>
+    <section id="accesso" class="scheda">
+      <h2>Accesso</h2>
+      <form id="formAccesso">
+        <label for="codice">Codice di accesso</label>
+        <input id="codice" type="password" autocomplete="current-password" required>
+        <button class="primario" type="submit">Entra</button>
+        <p id="erroreAccesso" class="errore" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <div id="app" hidden>
+      <section class="scheda gara-bar">
+        <label for="gara">Gara</label>
+        <select id="gara"></select>
+        <p id="garaInfo" class="nota"></p>
+      </section>
+
+      <nav class="schede" role="tablist" aria-label="Sezioni">
+        <button role="tab" data-tab="controllo" aria-selected="true">Controllo</button>
+        <button role="tab" data-tab="registro" aria-selected="false">Registro</button>
+        <button role="tab" data-tab="dati" aria-selected="false">Dati</button>
+      </nav>
+
+      <section id="tab-controllo" role="tabpanel">
+        <div class="scheda">
+          <label for="rilevatore">Rilevatore (chi registra)</label>
+          <input id="rilevatore" type="text" autocomplete="name" maxlength="60" placeholder="Nome e cognome">
+
+          <label for="tecnico">Tecnico</label>
+          <div class="suggerimenti-box">
+            <input id="tecnico" type="text" autocomplete="off" autocapitalize="words" maxlength="120"
+                   placeholder="Scrivi cognome o nome" role="combobox" aria-expanded="false" aria-controls="suggerimenti">
+            <ul id="suggerimenti" role="listbox" hidden></ul>
+          </div>
+
+          <span class="etichetta" id="lblDisciplina">Disciplina</span>
+          <div id="disciplina" class="segmenti" role="radiogroup" aria-labelledby="lblDisciplina"></div>
+
+          <div id="bloccoFascia">
+            <span class="etichetta" id="lblFascia">Fascia</span>
+            <div id="fascia" class="segmenti" role="radiogroup" aria-labelledby="lblFascia"></div>
+          </div>
+
+          <label for="categoria">Categoria (facoltativa)</label>
+          <select id="categoria"></select>
+
+          <label for="atleta">Atleta (facoltativo)</label>
+          <input id="atleta" type="text" maxlength="120" autocomplete="off" placeholder="Nome e cognome">
+
+          <label class="interruttore">
+            <input id="delega" type="checkbox">
+            <span>Delega? <small>(autocertificazione del tecnico)</small></span>
+          </label>
+        </div>
+
+        <div id="esito" class="esito vuoto" role="status" aria-live="polite">
+          <div id="esitoQualifica" class="esito-qualifica"></div>
+          <div id="esitoTitolo" class="esito-titolo">Compila i campi per vedere l'esito</div>
+          <div id="esitoMotivo" class="esito-motivo"></div>
+        </div>
+
+        <button id="registra" class="primario grande" disabled>Registra</button>
+      </section>
+
+      <section id="tab-registro" role="tabpanel" hidden>
+        <div class="scheda">
+          <div class="riga">
+            <h2 id="titoloRegistro">Registrazioni</h2>
+            <button id="aggiornaRegistro" class="secondario">Aggiorna</button>
+          </div>
+          <ul id="elencoRegistro" class="elenco"></ul>
+          <button id="inviaMail" class="secondario grande">Invia il registro via mail</button>
+        </div>
+      </section>
+
+      <section id="tab-dati" role="tabpanel" hidden>
+        <div class="scheda">
+          <h2>Dati FISG</h2>
+          <p id="ultimoAggiornamento" class="nota"></p>
+          <p class="nota">L'elenco dei tecnici e il calendario si aggiornano da soli una volta al mese.
+            L'aggiornamento manuale richiede il codice amministratore.</p>
+          <label for="codiceAdmin">Codice amministratore</label>
+          <input id="codiceAdmin" type="password" autocomplete="off">
+          <button id="aggiornaDati" class="secondario grande">Aggiorna ora da FISG</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div id="avviso" class="avviso" role="status" aria-live="polite" hidden></div>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+# Controllo tecnici FISG
+
+Web-app per verificare, durante le gare di pattinaggio di figura, che ogni tecnico presente abbia la qualifica
+necessaria per accompagnare gli atleti, e registrare le presenze.
+
+- **Pagina web** (questa cartella): `index.html`, `style.css`, `app.js`, `config.js`. Pubblicabile con GitHub Pages.
+- **Backend** (`apps-script/`): un foglio Google con Apps Script, che contiene elenco tecnici, calendario gare,
+  regole e registro. La web-app lo interroga con un codice di accesso.
+
+```
+telefono ──► GitHub Pages (pagina) ──► Apps Script (web-app) ──► Foglio Google
+                                              └──► FISG (tecnici e calendario, aggiornati ogni mese)
+```
+
+## Regole di qualifica
+
+| Qualifica | Bronze | Silver | Gold | Elite |
+|---|---|---|---|---|
+| Maestro di Base | sì | solo con delega | no | no |
+| 1° livello | sì | sì | sì | solo con delega |
+| 2°, 3°, 4° livello | sì | sì | sì | sì |
+
+Nelle gare Sociali e Intersociali la fascia non si sceglie (basta il Maestro di Base). La categoria è facoltativa.
+Le regole si modificano nella scheda **Regole** del foglio. La delega è un'autocertificazione del tecnico:
+l'esito è 🟡 e la verifica spetta alla Federazione.
+
+## Installazione
+
+### 1. Backend (foglio Google)
+
+1. Apri il foglio e **Estensioni → Apps Script**. Nel progetto devono esserci i tre file di `apps-script/`:
+   `Codice.gs`, `AggiornaFISG.gs`, `Api.gs`.
+2. Ricarica il foglio. Dal menu **FISG** esegui, nell'ordine:
+   1. *Configura web-app (codici ed email)*: imposta il codice di accesso dei rilevatori, il codice amministratore
+      e l'email che riceve il registro. I codici restano nelle proprietà dello script, non nel codice.
+   2. *Attiva aggiornamento automatico* e poi *Aggiorna dati ora* (la prima volta).
+   3. *Blocca foglio (solo proprietario)*, se vuoi proteggere le schede.
+3. In Apps Script: **Distribuisci → Nuova distribuzione → App web**, *Esegui come: Me*, *Chi ha accesso: Chiunque*.
+   Copia l'URL che termina con `/exec`.
+4. Dopo ogni modifica al codice: **Distribuisci → Gestisci distribuzioni → Modifica → Nuova versione**.
+
+### 2. Pagina web
+
+1. In `config.js` scrivi l'URL `/exec` nel campo `API_URL`.
+2. Su GitHub: **Settings → Pages → Source: Deploy from a branch → `main` / root**.
+3. L'indirizzo sarà `https://<utente>.github.io/controllo-tecnici-FISG/`.
+
+## Sicurezza
+
+- Il repository è pubblico: **non inserire mai codici, email o elenchi di tecnici** nei file. L'URL in `config.js`
+  non è un segreto, perché ogni richiesta richiede il codice di accesso (i codici sbagliati vengono rallentati).
+- Senza codice valido il backend non restituisce dati.
+- L'indirizzo email di destinazione non è scelto dal browser: è solo quello impostato nello script.
+- Per cambiare il codice di accesso: menu FISG → *Configura web-app*.
+
+## Prova in locale
+
+Con un qualsiasi server statico (`python3 -m http.server`) apri `http://localhost:8000`. Serve comunque l'URL del backend.

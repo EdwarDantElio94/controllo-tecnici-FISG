@@ -1,0 +1,599 @@
+/**
+ * AGGIORNAMENTO AUTOMATICO DA FISG - elenco tecnici e calendario gare.
+ * File da aggiungere al progetto Apps Script insieme a Codice.gs (usa le sue funzioni).
+ *
+ * Installazione, una sola volta:
+ *   1. esegui "attivaAggiornamentoAutomatico" (autorizza quando richiesto)
+ *   2. esegui "aggiornaDati" per la prima prova
+ * Da quel momento i dati si aggiornano all'apertura del foglio, al massimo una volta al mese. Menu "FISG" per l'aggiornamento manuale.
+ *
+ * Schede create/aggiornate: Tecnici, Gare (sostituite a ogni aggiornamento), Import_Tecnici (dati grezzi per controllo).
+ */
+
+var FISG = {
+  BASE: 'https://www.fisg.it/wp-includes/sportform/ajax/',
+  PAGINA_TECNICI: 'https://www.fisg.it/tecnici-udg/?function=t',
+  CALENDARI: [{ url: 'https://www.fisg.it/calendario-artistico/', disciplina: '1' }], // per Danza/Sincro aggiungere pagina e codice disciplina
+  PAUSA_MS: 1000,       // pausa tra le richieste al calendario
+  MAX_TIPI: 120,        // pagine gara lette per aggiornamento, per ricavare il tipo
+  UA: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+  DISCIPLINE: ['Artistico', 'Danza', 'Sincro'],
+  PAGINA: 20,
+  STATO: { etichetta: 'A17', testo: 'B17' }
+};
+
+/* ---------- MENU E TRIGGER ---------- */
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('FISG')
+    .addItem('Aggiorna dati ora', 'aggiornaDati')
+    .addItem('Attiva aggiornamento automatico', 'attivaAggiornamentoAutomatico')
+    .addSeparator()
+    .addItem('Invia registro gara via mail', 'inviaRegistroMail')
+    .addSeparator()
+    .addItem('Configura web-app (codici ed email)', 'configuraWebApp')
+    .addItem('Blocca foglio (solo proprietario)', 'bloccaFoglio')
+    .addItem('Sblocca foglio (solo proprietario)', 'sbloccaFoglio')
+    .addToUi();
+}
+
+// Trigger installabile: la funzione semplice onOpen non può accedere a siti esterni
+function attivaAggiornamentoAutomatico() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'aggiornaAllApertura') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('aggiornaAllApertura').forSpreadsheet(ss).onOpen().create();
+  ss.toast('Aggiornamento automatico attivo: parte all\'apertura, al massimo una volta al mese.');
+}
+
+// All'apertura aggiorna solo se è passato il tempo previsto (di norma un mese).
+// Dal menu FISG > "Aggiorna dati ora" si aggiorna sempre.
+function aggiornaAllApertura() {
+  var props = PropertiesService.getDocumentProperties();
+  var prossimo = Number(props.getProperty('prossimoAggiornamento') || 0);
+  if (Date.now() < prossimo) return;
+  aggiornaDati();
+}
+
+/* ---------- AGGIORNAMENTO ---------- */
+
+function aggiornaDati() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!eProprietario_(ss)) {
+    ss.toast('L\'aggiornamento dei dati può essere lanciato solo dal proprietario del foglio.');
+    return 'Solo il proprietario può aggiornare i dati';
+  }
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return 'Aggiornamento già in corso'; // un altro aggiornamento è già in corso
+
+  var esiti = [];
+  try {
+    try {
+      esiti.push('Tecnici: ' + aggiornaTecnici_(ss) + ' righe');
+    } catch (e) {
+      esiti.push('Tecnici NON aggiornati (' + e.message + ')');
+    }
+    try {
+      esiti.push('Gare: ' + aggiornaGare_(ss) + ' righe');
+    } catch (e) {
+      esiti.push('Gare NON aggiornate (' + e.message + ')');
+    }
+    aggiornaElencoTecnici_(ss);
+  } finally {
+    lock.releaseLock();
+  }
+
+  // Prossimo aggiornamento automatico: 30 giorni se tutto ok; 1 giorno se mancano tipi di gara; 1 ora se c'è stato un errore
+  var testoEsiti = esiti.join(' | ');
+  var attesaOre = /NON/.test(testoEsiti) ? 1 : (/ancora da leggere/.test(testoEsiti) ? 24 : 24 * 30);
+  PropertiesService.getDocumentProperties().setProperty('prossimoAggiornamento', String(Date.now() + attesaOre * 3600 * 1000));
+
+  var quando = Utilities.formatDate(new Date(), 'Europe/Rome', 'dd/MM/yyyy HH:mm');
+  var sh = ss.getSheetByName(FOGLIO.CONTROLLO);
+  if (sh) {
+    sh.getRange(FISG.STATO.etichetta).setValue('Ultimo aggiornamento').setFontWeight('bold');
+    sh.getRange(FISG.STATO.testo).setValue(quando + ' - ' + esiti.join(' | ')).setWrap(true);
+  }
+  PropertiesService.getDocumentProperties().setProperty('ultimoAggiornamento', quando + ' - ' + testoEsiti);
+  try { ss.toast(testoEsiti, 'Aggiornamento FISG', 8); } catch (e) { /* chiamato dalla web-app: nessuna interfaccia */ }
+  return testoEsiti;
+}
+
+/* ---------- TECNICI ---------- */
+
+function aggiornaTecnici_(ss) {
+  var pagina = scarica_(FISG.PAGINA_TECNICI);
+  var stagioneId = idStagione_(pagina, 'season_id');
+  var discipline = opzioni_(pagina, 'discipline_id');
+  var params = estraiParametri_(pagina, 'findTecUdgContent_ajax.php');
+  if (!params.length) throw new Error('parametri della richiesta non trovati');
+
+  var persone = {};   // nome normalizzato -> record
+  var grezzo = [['Disciplina', 'Colonne...']];
+
+  function elabora(righe, nomeDisc, etichetta) {
+    if (!righe.length) return;
+    var intest = trovaIntestazione_(righe);
+    var corpo = righe.slice(intest.indice >= 0 ? intest.indice + 1 : 0);
+    corpo.forEach(function (celle) {
+      grezzo.push([etichetta].concat(celle));
+      var nome = nomeDa_(celle, intest);
+      var livello = livelloDa_(celle, intest);
+      if (!nome || livello === '') return;
+      var disc = nomeDisc;
+      if (!disc) {
+        // Senza filtro: la disciplina si legge dalla riga; i MdB senza disciplina valgono per tutte
+        disc = FISG.DISCIPLINE.filter(function (d) {
+          return celle.some(function (c) { return normalizza_(c) === normalizza_(d); });
+        })[0];
+        if (!disc) {
+          if (livello !== 'MdB') return;
+          disc = 'Artistico';
+        }
+      }
+      var chiave = normalizza_(nome);
+      var p = persone[chiave] || (persone[chiave] = { nome: nome, Artistico: '', Danza: '', Sincro: '' });
+      if (migliore_(livello, p[disc])) p[disc] = livello;
+    });
+  }
+
+  FISG.DISCIPLINE.forEach(function (nomeDisc) {
+    var opt = discipline.filter(function (o) { return normalizza_(o.testo) === normalizza_(nomeDisc); })[0];
+    if (!opt) return;
+    var payload = riempi_(params, { season_id: stagioneId, discipline_id: opt.valore });
+    elabora(righeTabella_(chiama_(FISG.BASE + 'findTecUdgContent_ajax.php', payload, FISG.PAGINA_TECNICI)), nomeDisc, nomeDisc);
+  });
+
+  // Secondo passaggio SENZA filtro disciplina: i Maestri di Base spesso non hanno una disciplina
+  // associata e con il filtro "Artistico" non compaiono.
+  Utilities.sleep(FISG.PAUSA_MS);
+  var senzaFiltro = riempi_(params, { season_id: stagioneId, discipline_id: '' });
+  elabora(righeTabella_(chiama_(FISG.BASE + 'findTecUdgContent_ajax.php', senzaFiltro, FISG.PAGINA_TECNICI)), '', 'Tutte');
+
+  var elenco = Object.keys(persone).map(function (k) { return persone[k]; });
+  if (!elenco.length) throw new Error('nessun tecnico letto, elenco precedente mantenuto');
+
+  elenco.sort(function (a, b) { return a.nome < b.nome ? -1 : 1; });
+  var sh = ss.getSheetByName(FOGLIO.TECNICI) || ss.insertSheet(FOGLIO.TECNICI);
+  if (sh.getLastRow() < 1) {
+    sh.getRange(1, 1, 1, 6).setValues([['Cognome', 'Nome', 'Artistico', 'Danza', 'Sincro', 'In regola (SI/NO)']]).setFontWeight('bold');
+  }
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(6, sh.getLastColumn())).clearContent();
+  var valori = elenco.map(function (p) { return [p.nome, '', p.Artistico, p.Danza, p.Sincro, 'SI']; });
+  var area = sh.getRange(2, 1, valori.length, 6);
+  area.setNumberFormat('@');
+  area.setValues(valori);
+
+  scriviGrezzo_(ss, 'Import_Tecnici', grezzo);
+  return valori.length;
+}
+
+function trovaIntestazione_(righe) {
+  var res = { indice: -1, nome: -1, cognome: -1, qualifica: -1 };
+  for (var i = 0; i < Math.min(righe.length, 5); i++) {
+    var n = righe[i].map(normalizza_);
+    var q = n.findIndex(function (c) { return /qualifica|livello|ruolo/.test(c); });
+    var nn = n.findIndex(function (c) { return /^nome$|nominativo|cognome e nome|nome e cognome|tecnico/.test(c); });
+    var cc = n.findIndex(function (c) { return /^cognome$/.test(c); });
+    if (q >= 0 || nn >= 0 || cc >= 0) {
+      res = { indice: i, nome: nn, cognome: cc, qualifica: q };
+      break;
+    }
+  }
+  return res;
+}
+
+function nomeDa_(celle, intest) {
+  if (intest.cognome >= 0 && intest.nome >= 0 && intest.cognome !== intest.nome) {
+    return (celle[intest.cognome] + ' ' + celle[intest.nome]).replace(/\s+/g, ' ').trim();
+  }
+  if (intest.nome >= 0) return String(celle[intest.nome] || '').trim();
+  if (intest.cognome >= 0) return String(celle[intest.cognome] || '').trim();
+  // Senza intestazione: prima cella con lettere e non numerica (quindi non il numero di tessera)
+  for (var i = 0; i < celle.length; i++) {
+    if (/[A-Za-zÀ-ÿ]{2,}/.test(celle[i]) && !/livello|maestro|istruttore/i.test(celle[i])) return celle[i].trim();
+  }
+  return '';
+}
+
+function livelloDa_(celle, intest) {
+  if (intest.qualifica >= 0) {
+    var l = livelloDaTesto_(celle[intest.qualifica]);
+    if (l !== '') return l;
+  }
+  for (var i = 0; i < celle.length; i++) {
+    var v = livelloDaTesto_(celle[i]);
+    if (v !== '') return v;
+  }
+  return '';
+}
+
+function livelloDaTesto_(testo) {
+  var s = normalizza_(testo || '');
+  var romani = { i: '1', ii: '2', iii: '3', iv: '4' };
+  var m = s.match(/\b([1-4])\s*[°ºo]?\s*(?:livello|liv)\b|\blivello\s*([1-4])\b|\b([1-4])\s*°/);
+  if (m) return m[1] || m[2] || m[3];
+  m = s.match(/\b(iv|iii|ii|i)\s*[°ºo]?\s*(?:livello|liv)\b/);
+  if (m) return romani[m[1]];
+  if (/maestro di base|istruttore|\bmdb\b/.test(s)) return 'MdB';
+  return '';
+}
+
+function migliore_(nuovo, attuale) {
+  if (attuale === '' || attuale === undefined) return true;
+  return grado_(nuovo) > grado_(attuale);
+}
+
+/* ---------- GARE ---------- */
+
+function aggiornaGare_(ss) {
+  var gare = [];
+
+  FISG.CALENDARI.forEach(function (cal) {
+    var sessione = sessioneCalendario_(cal.url);
+    var anno = stagioneAnno_();
+    var da = formatoData_(new Date(anno, 6, 1), true);
+    var a = formatoData_(new Date(anno + 1, 5, 30), true);
+
+    // Come fa il sito: richieste da 20 eventi, con posizione di partenza crescente
+    var offset = 0, viste = {};
+    for (var giro = 0; giro < 100; giro++) {
+      if (giro > 0) Utilities.sleep(FISG.PAUSA_MS);
+      var boxes = richiediGare_(cal, sessione, da, a, offset);
+      var nuove = 0;
+      boxes.forEach(function (b) {
+        var g = parsaBox_(b);
+        if (g.id && !viste[g.id]) { viste[g.id] = true; gare.push(g); nuove++; }
+      });
+      if (boxes.length < FISG.PAGINA || nuove === 0) break;
+      offset += FISG.PAGINA;
+    }
+  });
+
+  if (!gare.length) throw new Error('nessuna gara ricevuta [' + ultimo_.risposta + ']');
+
+  gare.sort(function (x, y) {
+    return (x.data ? x.data.getTime() : 0) - (y.data ? y.data.getTime() : 0);
+  });
+
+  var sh = ss.getSheetByName(FOGLIO.GARE) || ss.insertSheet(FOGLIO.GARE);
+
+  // Il tipo di gara non è nell'elenco: lo ricordo da un aggiornamento all'altro (anche se corretto a mano)
+  var noti = {};
+  if (sh.getLastRow() > 1) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().forEach(function (r) {
+      if (r[3] && r[2]) noti[String(r[3])] = String(r[2]);
+    });
+  }
+  gare.forEach(function (g) { g.tipo = noti[g.id] || ''; });
+  completaTipi_(gare);
+
+  // Nomi unici: serve perché la scheda Controllo identifica la gara dal nome
+  var conteggio = {};
+  gare.forEach(function (g) { conteggio[g.nome] = (conteggio[g.nome] || 0) + 1; });
+  var valori = gare.map(function (g) {
+    var etichetta = g.nome;
+    if (conteggio[g.nome] > 1 && g.data) etichetta += ' (' + formatoData_(g.data, false) + ')';
+    return [etichetta, g.data || '', g.tipo, g.id, g.luogo];
+  });
+
+  sh.getRange(1, 1, 1, 5).setValues([['Nome gara', 'Data', 'Tipo', 'Id FISG', 'Luogo']]).setFontWeight('bold');
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(5, sh.getLastColumn())).clearContent();
+  sh.getRange(2, 1, valori.length, 5).setValues(valori);
+  sh.getRange(2, 2, valori.length, 1).setNumberFormat('dd/MM/yyyy');
+  sh.getRange(2, 3, valori.length, 1).setDataValidation(lista_(TIPI_GARA, true));
+  sh.setFrozenRows(1);
+
+  var senzaTipo = gare.filter(function (g) { return !g.tipo; }).length;
+  return valori.length + (senzaTipo ? ' (tipo ancora da leggere per ' + senzaTipo + ')' : '');
+}
+
+function formatoData_(d, iso) {
+  var g = ('0' + d.getDate()).slice(-2), m = ('0' + (d.getMonth() + 1)).slice(-2);
+  return iso ? d.getFullYear() + '-' + m + '-' + g : g + '/' + m + '/' + d.getFullYear();
+}
+
+var ultimo_ = { risposta: '' }; // serve solo per spiegare gli errori
+
+/* La pagina del calendario fornisce un cookie di sessione (e, se presente, un token ihsrc) da rimandare nelle richieste */
+function sessioneCalendario_(urlPagina) {
+  var r = UrlFetchApp.fetch(urlPagina, {
+    muteHttpExceptions: true, followRedirects: true,
+    headers: { 'User-Agent': FISG.UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'it-IT,it;q=0.9' }
+  });
+  if (r.getResponseCode() !== 200) throw new Error('pagina calendario HTTP ' + r.getResponseCode());
+  return { ihsrc: estraiToken_(r.getContentText()), cookie: estraiCookie_(r) };
+}
+
+function estraiToken_(html) {
+  var m, i, tag;
+  var metas = html.match(/<meta\b[^>]*>/gi) || [];
+  for (i = 0; i < metas.length; i++) {
+    if (/ihsrc/i.test(metas[i]) && (m = metas[i].match(/content\s*=\s*["']([^"']+)["']/i))) return m[1];
+  }
+  var inputs = html.match(/<input\b[^>]*>/gi) || [];
+  for (i = 0; i < inputs.length; i++) {
+    if (/ihsrc/i.test(inputs[i]) && (m = inputs[i].match(/value\s*=\s*["']([^"']+)["']/i))) return m[1];
+  }
+  m = html.match(/data-ihsrc\s*=\s*["']([^"']+)["']/i) || html.match(/["']?ihsrc["']?\s*[:=]\s*["']([^"']+)["']/i);
+  return m ? m[1] : '';
+}
+
+function estraiCookie_(risposta) {
+  var h = risposta.getAllHeaders();
+  var sc = h['Set-Cookie'] || h['set-cookie'];
+  if (!sc) return '';
+  var voci = Array.isArray(sc) ? sc : [sc];
+  return voci.map(function (v) { return String(v).split(';')[0].trim(); })
+    .filter(function (v) { return v.indexOf('=') !== -1; }).join('; ');
+}
+
+function richiediGare_(cal, sessione, da, a, offset) {
+  var colori = ['#9f4f98', '#f08300', '#df95c0', '#f9b2de', '#1e92cf', '#00925b', '#aa1a19', '#df1d1f', '#f2ae00', '#4dc0e3'];
+  var payload = { cmd: 'calendarEvents' };
+  colori.forEach(function (c, i) { payload['disciplineWP[' + (i + 1) + '][discipline_color]'] = c; });
+  payload.wp_site_id = '1';
+  payload.discipline_id = cal.disciplina;
+  payload.date_from = da;
+  payload.date_to = a;
+  payload.place = '';
+  payload.mid = '';
+  payload.limit_from = String(offset);
+  payload.limit_to = String(FISG.PAGINA);   // numero di eventi richiesti, non posizione finale
+  payload.level_id = '';
+  payload.format_id = '0';
+  payload.name = '';
+  payload.season_id = '0';
+  payload.league_level_id = '0';
+  payload.group_id = '0';
+  payload.calendar_id = '0';
+  if (sessione.ihsrc) payload.ihsrc = sessione.ihsrc;
+
+  var headers = {
+    'User-Agent': FISG.UA, 'Accept': 'application/json, text/html;q=0.9, */*;q=0.8',
+    'Accept-Language': 'it-IT,it;q=0.9', 'Referer': cal.url, 'Origin': 'https://www.fisg.it'
+  };
+  if (sessione.cookie) headers['Cookie'] = sessione.cookie;
+
+  var r = UrlFetchApp.fetch(FISG.BASE + 'getContent.php', {
+    method: 'post', payload: payload, muteHttpExceptions: true, followRedirects: true, headers: headers
+  });
+  var corpo = r.getContentText();
+  ultimo_.risposta = 'HTTP ' + r.getResponseCode() + ' ' + String(corpo).slice(0, 200).replace(/\s+/g, ' ');
+  if (r.getResponseCode() !== 200) throw new Error('calendario HTTP ' + r.getResponseCode());
+  var dati;
+  try { dati = JSON.parse(corpo); } catch (e) { throw new Error('risposta del calendario non JSON'); }
+  if (!dati || !Array.isArray(dati.data)) throw new Error('risposta del calendario inattesa: ' + ultimo_.risposta);
+  return dati.data;
+}
+
+/* Il tipo di gara (Livello) si legge dalla pagina della singola gara; poche pagine per volta */
+function completaTipi_(gare) {
+  var daFare = gare.filter(function (g) { return !g.tipo && g.id; }).slice(0, FISG.MAX_TIPI);
+  for (var i = 0; i < daFare.length; i += 20) {
+    var gruppo = daFare.slice(i, i + 20);
+    var risposte;
+    try {
+      risposte = UrlFetchApp.fetchAll(gruppo.map(function (g) {
+        return { url: 'https://www.fisg.it/competition/?id=' + g.id, muteHttpExceptions: true,
+                 followRedirects: true, headers: { 'User-Agent': FISG.UA } };
+      }));
+    } catch (e) { return; }
+    risposte.forEach(function (r, k) {
+      if (r.getResponseCode() === 200) gruppo[k].tipo = tipoDaPagina_(r.getContentText());
+    });
+    Utilities.sleep(300);
+  }
+}
+
+function tipoDaPagina_(html) {
+  var t = testo_(html), re = /Livello\s+([^\n]+)/gi, m;
+  while ((m = re.exec(t)) !== null) {
+    var tipo = tipoDaTesto_('livello ' + m[1]);
+    if (tipo) return tipo;
+  }
+  return '';
+}
+
+function parsaBox_(box) {
+  var h = typeof box === 'string' ? box : JSON.stringify(box);
+  var t = testo_(h);
+  var id = (h.match(/competition\/\?id=(\d+)/) || [])[1] || '';
+
+  // Nome: link con classe link-no-decoration; in alternativa un titolo o la prima riga
+  var nm = h.match(/<a[^>]*class=["'][^"']*link-no-decoration[^"']*["'][^>]*>([\s\S]*?)<\/a>/i) ||
+           h.match(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/i);
+  var nome = nm ? testo_(nm[1]).replace(/\n/g, ' ') : '';
+  if (!nome) {
+    nome = t.split('\n').filter(function (l) { return l && !/^\d{1,2}\/\d{1,2}\/\d{4}/.test(l); })[0] || '(senza nome)';
+  }
+
+  // Date: blocco dopo calendar.svg, altrimenti la prima data nel testo
+  var blocco = h.match(/calendar\.svg[\s\S]*?<div[^>]*>([\s\S]*?)<\/div>/i);
+  var testoDate = blocco ? testo_(blocco[1]) : t;
+  var d = testoDate.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  var data = d ? new Date(Number(d[3]), Number(d[2]) - 1, Number(d[1])) : '';
+
+  var lm = h.match(/location\.svg[\s\S]*?<div[^>]*>([\s\S]*?)<\/div>/i);
+  var luogo = lm ? testo_(lm[1]).replace(/\n/g, ' ') : '';
+
+  return { id: id, nome: nome, data: data, tipo: '', luogo: luogo };
+}
+
+// Il campo "Livello" ha la precedenza: il "Formato" può dire "Internazionali Interclub" anche per gare nazionali
+function tipoDaTesto_(testo) {
+  var s = normalizza_(testo);
+  var l = s.match(/livello\W+([a-z]+)/);
+  var cerca = l ? l[1] : s;
+  if (/\binternazionale\b|\binternational\b|\bcontinental\b|\bcontinentale\b/.test(cerca)) return 'Internazionale';
+  if (/\binterregionale\b|\binterregional\b/.test(cerca)) return 'Interregionale';
+  if (/\bnazionale\b|\bnational\b/.test(cerca)) return 'Nazionale';
+  if (/\bregionale\b|\bregional\b|\bprovinciale\b|\bprovincial\b/.test(cerca)) return 'Regionale';
+  if (/\bintersociet\w*|\bintersocial\w*/.test(cerca)) return 'Intersociale';
+  if (/\bsociale\b|\bsocietaria\b/.test(cerca)) return 'Sociale';
+  return '';
+}
+
+/* ---------- RICHIESTE E ANALISI HTML ---------- */
+
+function scarica_(url) {
+  var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
+  if (r.getResponseCode() !== 200) throw new Error('pagina ' + r.getResponseCode());
+  return r.getContentText();
+}
+
+// Le richieste del sito sono POST che rispondono con JSON {status: 0, data: ...}
+function chiama_(url, payload, referer) {
+  var r = UrlFetchApp.fetch(url, {
+    method: 'post', payload: payload, muteHttpExceptions: true,
+    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Referer': referer }
+  });
+  var corpo = r.getContentText();
+  if (r.getResponseCode() !== 200) throw new Error('HTTP ' + r.getResponseCode());
+  var j;
+  try { j = JSON.parse(corpo); } catch (e) {
+    throw new Error('risposta non JSON: ' + corpo.slice(0, 120).replace(/\s+/g, ' '));
+  }
+  // Alcune richieste rispondono con la busta {status: 0, data: ...}, altre direttamente con il contenuto
+  if (j !== null && typeof j === 'object' && !Array.isArray(j) && j.hasOwnProperty('status')) {
+    if (j.status !== 0) throw new Error('risposta con errore: ' + corpo.slice(0, 160).replace(/\s+/g, ' '));
+    return j.data;
+  }
+  return j;
+}
+
+// Legge dalla pagina i nomi dei parametri che il sito stesso invia (es. "season_id: jQuery("#season_id").val()")
+function estraiParametri_(html, marcatore) {
+  var i = html.indexOf(marcatore);
+  if (i < 0) return [];
+  var prima = html.substring(Math.max(0, i - 3000), i + 200);
+  // Provo gli ultimi oggetti "= {" prima del marcatore: quello giusto contiene riferimenti a campi (#id)
+  var posizioni = [], re0 = /=\s*\{/g, p0;
+  while ((p0 = re0.exec(prima)) !== null) posizioni.push(p0.index + p0[0].length - 1);
+  for (var k = posizioni.length - 1; k >= 0 && k >= posizioni.length - 4; k--) {
+    // Prendo solo il contenuto tra la graffa di apertura e la sua chiusura
+    var da = posizioni[k] + 1, profondita = 1, fine = da;
+    while (fine < prima.length && profondita > 0) {
+      var ch = prima.charAt(fine);
+      if (ch === '{') profondita++;
+      else if (ch === '}') profondita--;
+      fine++;
+    }
+    var oggetto = prima.substring(da, profondita === 0 ? fine - 1 : prima.length);
+    var params = [], conCampi = false;
+    var re = /([A-Za-z_]\w*)\s*:\s*([^,\n]+?)\s*(?:,|$|\n)/g, m;
+    while ((m = re.exec(oggetto)) !== null) {
+      var valore = m[2].trim();
+      var idm = valore.match(/#([A-Za-z_]\w*)/);
+      var lit = valore.match(/^(['"])(.*)\1$/) || valore.match(/^()(-?\d+(?:\.\d+)?)$/);
+      if (idm) conCampi = true;
+      params.push({ chiave: m[1], id: idm ? idm[1] : m[1], letterale: lit ? lit[2] : undefined });
+    }
+    if (conCampi) return params;
+  }
+  return [];
+}
+
+// Valori dei campi nascosti della pagina (es. cmd, wp_site_id) per i parametri che non calcoliamo noi
+function predefinitiPagina_(params, html) {
+  var pre = {};
+  params.forEach(function (p) {
+    var v = valoreCampo_(html, p.id);
+    if (v !== '') pre[p.id] = v;
+  });
+  return pre;
+}
+
+// Ordine: valori nostri, poi costante scritta nel codice del sito, poi valore del campo nella pagina
+function riempi_(params, valori, predefiniti) {
+  var out = {};
+  params.forEach(function (p) {
+    if (valori.hasOwnProperty(p.id)) out[p.chiave] = valori[p.id];
+    else if (valori.hasOwnProperty(p.chiave)) out[p.chiave] = valori[p.chiave];
+    else if (p.letterale !== undefined) out[p.chiave] = p.letterale;
+    else if (predefiniti && predefiniti.hasOwnProperty(p.id)) out[p.chiave] = predefiniti[p.id];
+    else out[p.chiave] = '';
+  });
+  return out;
+}
+
+function opzioni_(html, id) {
+  var m = html.match(new RegExp('<select[^>]*id=["\']' + id + '["\'][^>]*>([\\s\\S]*?)</select>', 'i'));
+  if (!m) return [];
+  var out = [], re = /<option[^>]*value=["']([^"']*)["'][^>]*>([\s\S]*?)<\/option>/gi, o;
+  while ((o = re.exec(m[1])) !== null) out.push({ valore: o[1], testo: testo_(o[2]) });
+  return out;
+}
+
+function valoreCampo_(html, id) {
+  var tag = html.match(new RegExp('<input[^>]*id=["\']' + id + '["\'][^>]*>', 'i'));
+  if (tag) {
+    var v = tag[0].match(/value=["']([^"']*)["']/i);
+    if (v) return v[1];
+  }
+  var sel = html.match(new RegExp('<select[^>]*id=["\']' + id + '["\'][\\s\\S]*?</select>', 'i'));
+  if (sel) {
+    var s = sel[0].match(/<option[^>]*value=["']([^"']*)["'][^>]*selected/i) ||
+            sel[0].match(/<option[^>]*selected[^>]*value=["']([^"']*)["']/i);
+    if (s) return s[1];
+  }
+  return '';
+}
+
+function stagioneAnno_() {
+  var oggi = new Date();
+  return oggi.getMonth() >= 6 ? oggi.getFullYear() : oggi.getFullYear() - 1; // la stagione parte a luglio
+}
+
+function idStagione_(html, id) {
+  var anno = stagioneAnno_();
+  var etichetta = String(anno).slice(2) + '/' + String(anno + 1).slice(2);
+  var opt = opzioni_(html, id);
+  var trovata = opt.filter(function (o) { return o.testo.indexOf(etichetta) >= 0; })[0];
+  if (trovata) return trovata.valore;
+  var preselezionata = valoreCampo_(html, id);
+  if (preselezionata) return preselezionata;
+  var primo = opt.filter(function (o) { return o.valore; })[0];
+  if (primo) return primo.valore;
+  throw new Error('stagione ' + etichetta + ' non trovata');
+}
+
+function righeTabella_(html) {
+  var righe = String(html || '').match(/<tr[\s\S]*?<\/tr>/gi) || [];
+  return righe.map(function (r) {
+    return (r.match(/<t[dh][\s\S]*?<\/t[dh]>/gi) || []).map(function (c) {
+      return testo_(c).replace(/\s*\n\s*/g, ' ').trim();
+    });
+  }).filter(function (c) { return c.length; });
+}
+
+function testo_(h) {
+  var t = String(h)
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/(div|p|h[1-6]|li|tr)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ');
+  t = decodifica_(t);
+  return t.replace(/[ \t ]+/g, ' ').replace(/ *\n[ \n]*/g, '\n').trim();
+}
+
+function decodifica_(s) {
+  var nomi = { nbsp: ' ', amp: '&', quot: '"', apos: "'", lt: '<', gt: '>',
+    agrave: 'à', egrave: 'è', eacute: 'é', igrave: 'ì', ograve: 'ò', ugrave: 'ù',
+    Agrave: 'À', Egrave: 'È', Eacute: 'É', deg: '°' };
+  return s.replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(Number(n)); })
+    .replace(/&#x([0-9a-f]+);/gi, function (m, n) { return String.fromCharCode(parseInt(n, 16)); })
+    .replace(/&([A-Za-z]+);/g, function (m, n) { return nomi.hasOwnProperty(n) ? nomi[n] : m; });
+}
+
+function scriviGrezzo_(ss, nome, righe) {
+  var sh = ss.getSheetByName(nome) || ss.insertSheet(nome);
+  sh.clear();
+  var larghezza = righe.reduce(function (m, r) { return Math.max(m, r.length); }, 1);
+  var dati = righe.map(function (r) {
+    var c = r.slice();
+    while (c.length < larghezza) c.push('');
+    return c;
+  });
+  sh.getRange(1, 1, dati.length, larghezza).setValues(dati);
+}

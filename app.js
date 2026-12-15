@@ -1,0 +1,501 @@
+/* Controllo tecnici FISG - web-app. Dialoga con lo script Apps Script del foglio Google (vedi README). */
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var stato = {
+    codice: '', dati: null, gara: '', tecnico: '', disciplina: '', fascia: '', categoria: '',
+    atleta: '', delega: false, risultato: null, nrControllo: 0, timer: null, occupato: false
+  };
+
+  /* ---------- utilità ---------- */
+
+  function memo(chiave, valore) {
+    try {
+      if (valore === undefined) return window.localStorage.getItem(chiave) || '';
+      if (valore === null) window.localStorage.removeItem(chiave); else window.localStorage.setItem(chiave, valore);
+    } catch (e) { /* archivio del browser non disponibile */ }
+    return '';
+  }
+
+  function normalizza(s) {
+    return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+
+  function avviso(testo, ms) {
+    var el = $('avviso');
+    el.textContent = testo;
+    el.hidden = false;
+    clearTimeout(avviso.t);
+    avviso.t = setTimeout(function () { el.hidden = true; }, ms || 4000);
+  }
+
+  function formatoData(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
+  }
+
+  function api(azione, extra) {
+    if (!window.CONFIG || !window.CONFIG.API_URL) {
+      return Promise.reject(new Error('URL del servizio non impostato in config.js'));
+    }
+    var corpo = Object.assign({ azione: azione, codice: stato.codice }, extra || {});
+    // Testo semplice: evita la richiesta preliminare CORS, che Apps Script non gestisce
+    return fetch(window.CONFIG.API_URL, { method: 'POST', body: JSON.stringify(corpo) })
+      .then(function (r) {
+        if (!r.ok) throw new Error('Servizio non raggiungibile (' + r.status + ')');
+        return r.json();
+      })
+      .then(function (r) {
+        if (r.accessoNegato) { esci(); }
+        return r;
+      });
+  }
+
+  function occupato(si, bottone, testoAttivo) {
+    stato.occupato = si;
+    if (!bottone) return;
+    if (si) { bottone.dataset.testo = bottone.textContent; bottone.textContent = testoAttivo; bottone.disabled = true; }
+    else { bottone.textContent = bottone.dataset.testo || bottone.textContent; bottone.disabled = false; }
+  }
+
+  /* ---------- accesso ---------- */
+
+  function entra(codice) {
+    stato.codice = codice;
+    $('erroreAccesso').hidden = true;
+    var bottone = $('formAccesso').querySelector('button');
+    occupato(true, bottone, 'Verifica…');
+    return api('accesso').then(function (r) {
+      occupato(false, bottone);
+      if (!r.ok) {
+        stato.codice = '';
+        $('erroreAccesso').textContent = r.errore || 'Accesso non riuscito.';
+        $('erroreAccesso').hidden = false;
+        return;
+      }
+      memo('codice', codice);
+      stato.dati = r.dati;
+      avvia();
+    }).catch(function (e) {
+      occupato(false, bottone);
+      $('erroreAccesso').textContent = e.message;
+      $('erroreAccesso').hidden = false;
+    });
+  }
+
+  function esci() {
+    memo('codice', null);
+    stato.codice = '';
+    stato.dati = null;
+    $('app').hidden = true;
+    $('esci').hidden = true;
+    $('accesso').hidden = false;
+    $('codice').value = '';
+  }
+
+  /* ---------- interfaccia ---------- */
+
+  function avvia() {
+    $('accesso').hidden = true;
+    $('app').hidden = false;
+    $('esci').hidden = false;
+
+    riempiGare();
+    segmenti('disciplina', stato.dati.discipline, 'disciplina');
+    segmenti('fascia', stato.dati.fasce, 'fascia');
+    riempiCategorie();
+    $('rilevatore').value = memo('rilevatore');
+    stato.disciplina = memo('disciplina');
+    stato.fascia = memo('fascia');
+    aggiornaSegmenti('disciplina');
+    aggiornaSegmenti('fascia');
+    mostraUltimoAggiornamento();
+    aggiornaFascia();
+    mostraEsito(null);
+  }
+
+  function gareOrdinate() {
+    return stato.dati.gare.slice().sort(function (a, b) { return (a.data || '').localeCompare(b.data || ''); });
+  }
+
+  function riempiGare() {
+    var sel = $('gara');
+    sel.textContent = '';
+    var gare = gareOrdinate();
+    var oggi = new Date();
+    var iso = oggi.getFullYear() + '-' + ('0' + (oggi.getMonth() + 1)).slice(-2) + '-' + ('0' + oggi.getDate()).slice(-2);
+    var salvata = memo('gara');
+    var predefinita = '';
+
+    gare.forEach(function (g) {
+      var o = document.createElement('option');
+      o.value = g.nome;
+      var d = formatoData(g.data);
+      o.textContent = (d ? d.slice(0, 5) + ' · ' : '') + g.nome + (g.tipo ? ' (' + g.tipo + ')' : '');
+      sel.appendChild(o);
+      if (!predefinita && g.data >= iso) predefinita = g.nome;
+    });
+    var scelta = gare.some(function (g) { return g.nome === salvata; }) ? salvata : (predefinita || (gare[0] && gare[0].nome) || '');
+    sel.value = scelta;
+    stato.gara = scelta;
+    mostraInfoGara();
+  }
+
+  function garaCorrente() {
+    return stato.dati.gare.filter(function (g) { return g.nome === stato.gara; })[0] || null;
+  }
+
+  function mostraInfoGara() {
+    var g = garaCorrente();
+    $('garaInfo').textContent = g
+      ? [formatoData(g.data), g.tipo ? 'Tipo: ' + g.tipo : 'Tipo non noto', g.luogo].filter(Boolean).join(' · ')
+      : '';
+  }
+
+  function segmenti(id, valori, chiave) {
+    var box = $(id);
+    box.textContent = '';
+    valori.forEach(function (v) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', 'false');
+      b.dataset.valore = v;
+      b.textContent = v;
+      b.addEventListener('click', function () {
+        stato[chiave] = v;
+        memo(chiave, stato[chiave]);
+        aggiornaSegmenti(id);
+        pianificaControllo(0);
+      });
+      box.appendChild(b);
+    });
+  }
+
+  function aggiornaSegmenti(id) {
+    var attuale = stato[id];
+    Array.prototype.forEach.call($(id).children, function (b) {
+      b.setAttribute('aria-checked', b.dataset.valore === attuale ? 'true' : 'false');
+    });
+  }
+
+  function riempiCategorie() {
+    var sel = $('categoria');
+    sel.textContent = '';
+    ['', ...stato.dati.categorie].forEach(function (c) {
+      var o = document.createElement('option');
+      o.value = c;
+      o.textContent = c || '— nessuna —';
+      sel.appendChild(o);
+    });
+  }
+
+  // Nelle gare sociali e intersociali la fascia non serve
+  function senzaFascia() {
+    var g = garaCorrente();
+    return !!g && stato.dati.tipiSenzaFascia.indexOf(g.tipo) >= 0;
+  }
+
+  function aggiornaFascia() {
+    $('bloccoFascia').hidden = senzaFascia();
+  }
+
+  /* ---------- suggerimenti per il nome del tecnico ---------- */
+
+  var suggerimentoAttivo = -1;
+
+  function corrispondenze(testo) {
+    var parole = normalizza(testo).split(' ').filter(Boolean);
+    if (!parole.length) return [];
+    return stato.dati.tecnici.filter(function (n) {
+      var nn = normalizza(n);
+      return parole.every(function (p) { return nn.indexOf(p) >= 0; });
+    }).slice(0, 8);
+  }
+
+  function nomeNoto(testo) {
+    var n = normalizza(testo);
+    var invertito = n.split(' ').reverse().join(' ');
+    return stato.dati.tecnici.some(function (x) { var k = normalizza(x); return k === n || k === invertito; });
+  }
+
+  function mostraSuggerimenti() {
+    var lista = $('suggerimenti');
+    var trovati = corrispondenze($('tecnico').value);
+    lista.textContent = '';
+    suggerimentoAttivo = -1;
+    if (!trovati.length || (trovati.length === 1 && normalizza(trovati[0]) === normalizza($('tecnico').value))) {
+      lista.hidden = true;
+      $('tecnico').setAttribute('aria-expanded', 'false');
+      return;
+    }
+    trovati.forEach(function (n) {
+      var li = document.createElement('li');
+      li.setAttribute('role', 'option');
+      li.textContent = n;
+      li.addEventListener('mousedown', function (ev) { ev.preventDefault(); scegliTecnico(n); });
+      li.addEventListener('touchstart', function () { li.dataset.tocco = '1'; }, { passive: true });
+      li.addEventListener('touchend', function (ev) { if (li.dataset.tocco) { ev.preventDefault(); scegliTecnico(n); } });
+      lista.appendChild(li);
+    });
+    lista.hidden = false;
+    $('tecnico').setAttribute('aria-expanded', 'true');
+  }
+
+  function chiudiSuggerimenti() {
+    $('suggerimenti').hidden = true;
+    $('tecnico').setAttribute('aria-expanded', 'false');
+  }
+
+  function scegliTecnico(nome) {
+    $('tecnico').value = nome;
+    stato.tecnico = nome;
+    chiudiSuggerimenti();
+    pianificaControllo(0);
+  }
+
+  /* ---------- controllo ed esito ---------- */
+
+  function pianificaControllo(ritardo) {
+    clearTimeout(stato.timer);
+    stato.risultato = null;
+    $('registra').disabled = true;
+    if (!stato.tecnico.trim()) { mostraEsito(null); return; }
+    $('esito').classList.add('caricamento');
+    stato.timer = setTimeout(controlla, ritardo === undefined ? 400 : ritardo);
+  }
+
+  function parametriControllo() {
+    return {
+      gara: stato.gara, tecnico: stato.tecnico.trim(), disciplina: stato.disciplina,
+      fascia: senzaFascia() ? '' : stato.fascia, categoria: stato.categoria, delega: stato.delega
+    };
+  }
+
+  function controlla() {
+    var n = ++stato.nrControllo;
+    api('controlla', parametriControllo()).then(function (r) {
+      if (n !== stato.nrControllo) return; // risposta superata da una richiesta più recente
+      $('esito').classList.remove('caricamento');
+      if (!r.ok) { mostraEsito(null, r.errore); return; }
+      stato.risultato = r.risultato;
+      mostraEsito(r.risultato);
+    }).catch(function (e) {
+      if (n !== stato.nrControllo) return;
+      $('esito').classList.remove('caricamento');
+      mostraEsito(null, e.message);
+    });
+  }
+
+  var CLASSI = { 'VALIDO': 'valido', 'VERIFICARE': 'verificare', 'NON VALIDO': 'nonvalido' };
+  var ETICHETTE = { 'VALIDO': '🟢 VALIDO', 'VERIFICARE': '🟡 VERIFICARE', 'NON VALIDO': '🔴 NON VALIDO' };
+
+  function mostraEsito(r, errore) {
+    var box = $('esito');
+    box.className = 'esito';
+    if (errore) {
+      box.classList.add('vuoto');
+      $('esitoQualifica').textContent = '';
+      $('esitoTitolo').textContent = 'Errore';
+      $('esitoMotivo').textContent = errore;
+      $('registra').disabled = true;
+      return;
+    }
+    if (!r) {
+      box.classList.add('vuoto');
+      $('esitoQualifica').textContent = '';
+      $('esitoTitolo').textContent = "Compila i campi per vedere l'esito";
+      $('esitoMotivo').textContent = '';
+      $('registra').disabled = true;
+      return;
+    }
+    $('esitoQualifica').textContent = r.qualifica || '';
+    if (!r.completo) {
+      box.classList.add('vuoto');
+      $('esitoTitolo').textContent = senzaFascia() ? 'Scegli la disciplina' : 'Scegli disciplina e fascia';
+      $('esitoMotivo').textContent = '';
+      $('registra').disabled = true;
+      return;
+    }
+    box.classList.add(CLASSI[r.esito] || 'vuoto');
+    $('esitoTitolo').textContent = ETICHETTE[r.esito] || r.esito;
+    $('esitoMotivo').textContent = r.motivo;
+    $('registra').disabled = false;
+  }
+
+  /* ---------- registrazione ---------- */
+
+  function registra() {
+    var rilevatore = $('rilevatore').value.trim();
+    if (!rilevatore) { avviso('Indica il nome del rilevatore.'); $('rilevatore').focus(); return; }
+    memo('rilevatore', rilevatore);
+    var bottone = $('registra');
+    occupato(true, bottone, 'Registro…');
+    var p = parametriControllo();
+    p.atleta = $('atleta').value.trim();
+    p.rilevatore = rilevatore;
+    api('registra', p).then(function (r) {
+      occupato(false, bottone);
+      if (!r.ok) { avviso(r.errore || 'Registrazione non riuscita.', 6000); bottone.disabled = !stato.risultato; return; }
+      if (!r.registrato) {
+        avviso('Già registrato il ' + r.quando + ' (stessa gara, tecnico e atleta): non aggiunto.', 7000);
+        bottone.disabled = !stato.risultato;
+        return;
+      }
+      avviso('Registrato: ' + p.tecnico);
+      $('tecnico').value = ''; $('atleta').value = ''; $('delega').checked = false;
+      stato.tecnico = ''; stato.atleta = ''; stato.delega = false;
+      stato.risultato = null;
+      mostraEsito(null);
+      $('tecnico').focus();
+    }).catch(function (e) {
+      occupato(false, bottone);
+      bottone.disabled = !stato.risultato;
+      avviso(e.message, 6000);
+    });
+  }
+
+  /* ---------- registro ---------- */
+
+  function caricaRegistro() {
+    var elenco = $('elencoRegistro');
+    $('titoloRegistro').textContent = 'Registrazioni - ' + (stato.gara || '');
+    elenco.textContent = '';
+    var vuoto = document.createElement('li');
+    vuoto.textContent = 'Caricamento…';
+    elenco.appendChild(vuoto);
+    api('registro', { gara: stato.gara }).then(function (r) {
+      elenco.textContent = '';
+      if (!r.ok) { vuoto.textContent = r.errore || 'Errore'; elenco.appendChild(vuoto); return; }
+      if (!r.righe.length) { vuoto.textContent = 'Nessun tecnico registrato per questa gara.'; elenco.appendChild(vuoto); return; }
+      $('titoloRegistro').textContent = 'Registrazioni (' + r.righe.length + ') - ' + stato.gara;
+      r.righe.slice().reverse().forEach(function (x) {
+        var li = document.createElement('li');
+        li.className = x.esito.indexOf('🟢') === 0 ? 'valido' : x.esito.indexOf('🟡') === 0 ? 'verificare' : 'nonvalido';
+        var nome = document.createElement('div');
+        nome.className = 'nome';
+        nome.textContent = x.esito.split(' ')[0] + ' ' + x.tecnico;
+        var d1 = document.createElement('div');
+        d1.className = 'dettaglio';
+        d1.textContent = [x.disciplina, x.fascia, x.categoria, x.atleta ? 'atleta: ' + x.atleta : '',
+          x.delega === 'SI' ? 'con delega' : ''].filter(Boolean).join(' · ');
+        var d2 = document.createElement('div');
+        d2.className = 'dettaglio';
+        d2.textContent = x.qualifica + ' — ' + x.ora + ' (' + x.rilevatore + ')';
+        li.appendChild(nome); li.appendChild(d1); li.appendChild(d2);
+        elenco.appendChild(li);
+      });
+    }).catch(function (e) { elenco.textContent = ''; vuoto.textContent = e.message; elenco.appendChild(vuoto); });
+  }
+
+  function inviaMail() {
+    if (!stato.gara) return;
+    if (!window.confirm('Inviare via mail il registro di "' + stato.gara + '"?')) return;
+    var bottone = $('inviaMail');
+    occupato(true, bottone, 'Invio…');
+    api('mail', { gara: stato.gara }).then(function (r) {
+      occupato(false, bottone);
+      avviso(r.ok ? 'Mail inviata a ' + r.destinatario + ' (' + r.n + ' registrazioni).' : (r.errore || 'Invio non riuscito.'), 6000);
+    }).catch(function (e) { occupato(false, bottone); avviso(e.message, 6000); });
+  }
+
+  /* ---------- dati FISG ---------- */
+
+  function mostraUltimoAggiornamento() {
+    $('ultimoAggiornamento').textContent = stato.dati.ultimoAggiornamento
+      ? 'Ultimo aggiornamento: ' + stato.dati.ultimoAggiornamento
+      : 'Ultimo aggiornamento non disponibile.';
+  }
+
+  function aggiornaDati() {
+    var codiceAdmin = $('codiceAdmin').value;
+    if (!codiceAdmin) { avviso('Inserisci il codice amministratore.'); return; }
+    var bottone = $('aggiornaDati');
+    occupato(true, bottone, 'Aggiornamento in corso (può richiedere qualche minuto)…');
+    api('aggiorna', { codiceAdmin: codiceAdmin }).then(function (r) {
+      occupato(false, bottone);
+      if (!r.ok) { avviso(r.errore || 'Aggiornamento non riuscito.', 6000); return; }
+      $('codiceAdmin').value = '';
+      avviso(r.esito || 'Aggiornato.', 8000);
+      return api('accesso').then(function (a) {
+        if (a.ok) { stato.dati = a.dati; mostraUltimoAggiornamento(); riempiGare(); aggiornaFascia(); }
+      });
+    }).catch(function (e) { occupato(false, bottone); avviso(e.message, 6000); });
+  }
+
+  /* ---------- schede ---------- */
+
+  function mostraScheda(nome) {
+    ['controllo', 'registro', 'dati'].forEach(function (t) { $('tab-' + t).hidden = t !== nome; });
+    Array.prototype.forEach.call(document.querySelectorAll('.schede button'), function (b) {
+      b.setAttribute('aria-selected', b.dataset.tab === nome ? 'true' : 'false');
+    });
+    if (nome === 'registro') caricaRegistro();
+  }
+
+  /* ---------- eventi ---------- */
+
+  function collega() {
+    $('formAccesso').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var c = $('codice').value.trim();
+      if (c) entra(c);
+    });
+    $('esci').addEventListener('click', esci);
+
+    $('gara').addEventListener('change', function () {
+      stato.gara = this.value;
+      memo('gara', stato.gara);
+      mostraInfoGara();
+      aggiornaFascia();
+      pianificaControllo(0);
+      if (!$('tab-registro').hidden) caricaRegistro();
+    });
+
+    $('tecnico').addEventListener('input', function () {
+      stato.tecnico = this.value;
+      mostraSuggerimenti();
+      // Il controllo parte da solo solo se il nome è in elenco; per un nome non in elenco serve Invio o uscire dal campo
+      if (nomeNoto(this.value)) pianificaControllo(500); else { stato.risultato = null; $('registra').disabled = true; mostraEsito(null); }
+    });
+    $('tecnico').addEventListener('keydown', function (ev) {
+      var voci = $('suggerimenti').children;
+      if (ev.key === 'ArrowDown' && voci.length) {
+        ev.preventDefault();
+        suggerimentoAttivo = Math.min(voci.length - 1, suggerimentoAttivo + 1);
+      } else if (ev.key === 'ArrowUp' && voci.length) {
+        ev.preventDefault();
+        suggerimentoAttivo = Math.max(0, suggerimentoAttivo - 1);
+      } else if (ev.key === 'Enter') {
+        ev.preventDefault();
+        if (suggerimentoAttivo >= 0 && voci[suggerimentoAttivo]) scegliTecnico(voci[suggerimentoAttivo].textContent);
+        else { chiudiSuggerimenti(); pianificaControllo(0); }
+        return;
+      } else if (ev.key === 'Escape') { chiudiSuggerimenti(); return; } else { return; }
+      Array.prototype.forEach.call(voci, function (v, i) { v.setAttribute('aria-selected', i === suggerimentoAttivo ? 'true' : 'false'); });
+    });
+    $('tecnico').addEventListener('blur', function () {
+      setTimeout(function () {
+        chiudiSuggerimenti();
+        if (stato.tecnico.trim() && !stato.risultato) pianificaControllo(0);
+      }, 150);
+    });
+
+    $('categoria').addEventListener('change', function () { stato.categoria = this.value; pianificaControllo(0); });
+    $('atleta').addEventListener('input', function () { stato.atleta = this.value; });
+    $('delega').addEventListener('change', function () { stato.delega = this.checked; pianificaControllo(0); });
+    $('registra').addEventListener('click', registra);
+
+    Array.prototype.forEach.call(document.querySelectorAll('.schede button'), function (b) {
+      b.addEventListener('click', function () { mostraScheda(b.dataset.tab); });
+    });
+    $('aggiornaRegistro').addEventListener('click', caricaRegistro);
+    $('inviaMail').addEventListener('click', inviaMail);
+    $('aggiornaDati').addEventListener('click', aggiornaDati);
+  }
+
+  collega();
+  var codiceSalvato = memo('codice');
+  if (codiceSalvato) entra(codiceSalvato);
+})();
