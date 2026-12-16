@@ -502,9 +502,16 @@ function emailRegistro_() {
 
 // Invia a emailRegistro_() i tecnici registrati per la gara, con le informazioni della gara.
 // Restituisce { n, destinatario }; in caso di problemi lancia un errore con un messaggio comprensibile.
-function inviaMailGara_(ss, gara) {
-  var destinatario = emailRegistro_();
+function inviaMailGara_(ss, gara, destinatarioScelto) {
+  var predefinito = emailRegistro_();
+  var scelto = String(destinatarioScelto || '').trim();
+  if (scelto && !/^[^\s@,;<>"']+@[^\s@,;<>"']+\.[^\s@,;<>"']{2,}$/.test(scelto)) {
+    throw new Error('Indirizzo email non valido (ne serve uno solo).');
+  }
+  var destinatario = scelto || predefinito;
   if (!destinatario) throw new Error('Indirizzo email non impostato (menu FISG > Configura web-app).');
+  // L'indirizzo predefinito resta sempre in copia (se è diverso dal destinatario)
+  var copia = predefinito && predefinito.toLowerCase() !== destinatario.toLowerCase() ? predefinito : '';
   if (!gara) throw new Error('Seleziona prima la gara.');
 
   var righe = righe_(ss, FOGLIO.REGISTRO).filter(function (r) { return String(r[2]) === gara; });
@@ -537,13 +544,15 @@ function inviaMailGara_(ss, gara) {
     return celle(r).join(' | ');
   }).join('\n');
 
-  MailApp.sendEmail({
+  var invio = {
     to: destinatario,
     subject: 'Registro tecnici - ' + gara + (data ? ' (' + data + ')' : ''),
     body: testo,
     htmlBody: html
-  });
-  return { n: righe.length, destinatario: destinatario };
+  };
+  if (copia) invio.cc = copia;
+  MailApp.sendEmail(invio);
+  return { n: righe.length, destinatario: destinatario, copia: copia };
 }
 
 // Dal menu del foglio: invia la mail per la gara selezionata nella scheda Controllo.

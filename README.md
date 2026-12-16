@@ -50,7 +50,8 @@ l'esito è 🟡 e la verifica spetta alla Federazione.
 - Il repository è pubblico: **non inserire mai codici, email o elenchi di tecnici** nei file. L'URL in `config.js`
   non è un segreto, perché ogni richiesta richiede il codice di accesso (i codici sbagliati vengono rallentati).
 - Senza codice valido il backend non restituisce dati.
-- L'indirizzo email di destinazione non è scelto dal browser: è solo quello impostato nello script.
+- Mail: il destinatario si può scrivere nella web-app (un solo indirizzo); l'indirizzo impostato nello script resta sempre in copia. Massimo 15 mail all'ora.
+- Eliminazione: le singole voci si eliminano con il codice di accesso; l'azzeramento del registro di una gara richiede il codice amministratore. Le eliminazioni sono definitive.
 - Per cambiare il codice di accesso: menu FISG → *Configura web-app*.
 
 ## Prova in locale

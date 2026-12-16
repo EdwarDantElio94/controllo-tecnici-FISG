@@ -99,3 +99,16 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 }
 [hidden] { display: none !important; }
 #bloccoFascia .etichetta { margin-top: 12px; }
+
+h3 { margin: 20px 0 4px; font-size: 1rem; }
+input[type=email] {
+  width: 100%; min-height: 48px; padding: 10px 12px; font: inherit; color: var(--testo);
+  background: var(--scheda); border: 1px solid var(--bordo); border-radius: 10px;
+}
+input[type=email]:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.pericolo { color: var(--ko); border-color: var(--ko); }
+.zona-pericolo { margin-top: 20px; border-top: 1px solid var(--bordo); padding-top: 12px; }
+.zona-pericolo summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; color: var(--ko); }
+.elenco li.con-selezione { display: flex; gap: 12px; align-items: flex-start; }
+.elenco li.con-selezione input { width: 24px; height: 24px; flex: none; margin-top: 2px; }
+.elenco li.con-selezione .testo { flex: 1; min-width: 0; overflow-wrap: anywhere; }

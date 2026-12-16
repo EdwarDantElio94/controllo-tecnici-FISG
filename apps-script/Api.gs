@@ -83,6 +83,8 @@ function gestisci_(req) {
     case 'controlla': return { ok: true, risultato: valutaRichiesta_(ss, parametri_(ss, req)) };
     case 'registra':  return registraWeb_(ss, req);
     case 'registro':  return { ok: true, righe: registroGara_(ss, String(req.gara || '')) };
+    case 'elimina':   return eliminaWeb_(ss, req);
+    case 'reset':     return resetWeb_(ss, req);
     case 'mail':      return mailWeb_(ss, req);
     case 'aggiorna':  return aggiornaWeb_(req);
     default:          return { ok: false, errore: 'Azione sconosciuta.' };
@@ -141,23 +143,89 @@ function registraWeb_(ss, req) {
   }
 }
 
+// Identificativo di una riga del Registro: data e ora (millisecondi) + tecnico. Serve a non cancellare
+// per errore un'altra riga se nel frattempo le posizioni sono cambiate.
+function chiaveRiga_(r) {
+  var t = r[0] instanceof Date ? String(r[0].getTime()) : String(r[0]);
+  return t + '|' + normalizza_(r[4]);
+}
+
 function registroGara_(ss, gara) {
   if (!gara) return [];
-  return righe_(ss, FOGLIO.REGISTRO).filter(function (r) { return String(r[2]) === gara; }).map(function (r) {
-    return {
+  var out = [];
+  righe_(ss, FOGLIO.REGISTRO).forEach(function (r, i) {
+    if (String(r[2]) !== gara) return;
+    out.push({
+      riga: i + 2, chiave: chiaveRiga_(r),
       ora: r[0] instanceof Date ? Utilities.formatDate(r[0], 'Europe/Rome', 'dd/MM HH:mm') : String(r[0]),
       rilevatore: String(r[1]), tecnico: String(r[4]), disciplina: String(r[5]), fascia: String(r[6]),
       categoria: String(r[7]), atleta: String(r[8]), qualifica: String(r[9]), esito: String(r[10]),
       motivo: String(r[11]), delega: String(r[12] || 'NO')
-    };
+    });
   });
+  return out;
 }
+
+// Elimina definitivamente le voci indicate (riga + chiave), solo se coincidono con quanto c'è nel foglio
+function eliminaWeb_(ss, req) {
+  var gara = parametri_(ss, req).gara;
+  var voci = Array.isArray(req.voci) ? req.voci.slice(0, 200) : [];
+  if (!gara || !voci.length) return { ok: false, errore: 'Nessuna voce selezionata.' };
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { ok: false, errore: 'Sistema occupato, riprova.' };
+  try {
+    var sh = ss.getSheetByName(FOGLIO.REGISTRO);
+    var righe = righe_(ss, FOGLIO.REGISTRO);
+    var daEliminare = [];
+    voci.forEach(function (v) {
+      var n = Number(v.riga);
+      var r = righe[n - 2];
+      if (n >= 2 && r && String(r[2]) === gara && chiaveRiga_(r) === String(v.chiave) && daEliminare.indexOf(n) < 0) daEliminare.push(n);
+    });
+    daEliminare.sort(function (a, b) { return b - a; }).forEach(function (n) { sh.deleteRow(n); });
+    return { ok: true, eliminate: daEliminare.length, saltate: voci.length - daEliminare.length };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Azzera il registro della gara selezionata (solo con il codice amministratore)
+function resetWeb_(ss, req) {
+  if (!codiceCorretto_(req.codiceAdmin, 'CODICE_ADMIN')) {
+    Utilities.sleep(API.PAUSA_CODICE_ERRATO_MS);
+    return { ok: false, errore: 'Codice amministratore non valido.' };
+  }
+  var gara = parametri_(ss, req).gara;
+  if (!gara) return { ok: false, errore: 'Seleziona una gara.' };
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { ok: false, errore: 'Sistema occupato, riprova.' };
+  try {
+    var sh = ss.getSheetByName(FOGLIO.REGISTRO);
+    var righe = righe_(ss, FOGLIO.REGISTRO);
+    var n = 0;
+    for (var i = righe.length - 1; i >= 0; i--) {
+      if (String(righe[i][2]) === gara) { sh.deleteRow(i + 2); n++; }
+    }
+    return { ok: true, eliminate: n };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+var MAIL_MAX_ORA = 15; // limite di mail inviate dalla web-app in un'ora
 
 function mailWeb_(ss, req) {
   var gara = parametri_(ss, req).gara;
+  var cache = CacheService.getScriptCache();
+  var inviate = Number(cache.get('mailOra') || 0);
+  if (inviate >= MAIL_MAX_ORA) return { ok: false, errore: 'Troppe mail inviate nell\'ultima ora, riprova più tardi.' };
   try {
-    var r = inviaMailGara_(ss, gara);
-    return { ok: true, n: r.n, destinatario: r.destinatario.replace(/^(.).*(@.*)$/, '$1***$2') };
+    var r = inviaMailGara_(ss, gara, req.destinatario);
+    cache.put('mailOra', String(inviate + 1), 3600);
+    var maschera = function (a) { return a ? a.replace(/^(.).*(@.*)$/, '$1***$2') : ''; };
+    return { ok: true, n: r.n, destinatario: maschera(r.destinatario), copia: maschera(r.copia) };
   } catch (e) {
     return { ok: false, errore: e.message };
   }

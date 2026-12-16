@@ -106,6 +106,7 @@
     segmenti('fascia', stato.dati.fasce, 'fascia');
     riempiCategorie();
     $('rilevatore').value = memo('rilevatore');
+    $('emailDestinatario').value = memo('email');
     stato.disciplina = memo('disciplina');
     stato.fascia = memo('fascia');
     aggiornaSegmenti('disciplina');
@@ -358,7 +359,15 @@
 
   /* ---------- registro ---------- */
 
+  function aggiornaSelezione() {
+    var n = document.querySelectorAll('#elencoRegistro input:checked').length;
+    var b = $('eliminaSelezionate');
+    b.disabled = n === 0;
+    b.textContent = n ? 'Elimina le voci selezionate (' + n + ')' : 'Elimina le voci selezionate';
+  }
+
   function caricaRegistro() {
+    aggiornaSelezione();
     var elenco = $('elencoRegistro');
     $('titoloRegistro').textContent = 'Registrazioni - ' + (stato.gara || '');
     elenco.textContent = '';
@@ -372,7 +381,15 @@
       $('titoloRegistro').textContent = 'Registrazioni (' + r.righe.length + ') - ' + stato.gara;
       r.righe.slice().reverse().forEach(function (x) {
         var li = document.createElement('li');
-        li.className = x.esito.indexOf('🟢') === 0 ? 'valido' : x.esito.indexOf('🟡') === 0 ? 'verificare' : 'nonvalido';
+        li.className = 'con-selezione ' + (x.esito.indexOf('🟢') === 0 ? 'valido' : x.esito.indexOf('🟡') === 0 ? 'verificare' : 'nonvalido');
+        var spunta = document.createElement('input');
+        spunta.type = 'checkbox';
+        spunta.dataset.riga = x.riga;
+        spunta.dataset.chiave = x.chiave;
+        spunta.setAttribute('aria-label', 'Seleziona ' + x.tecnico);
+        spunta.addEventListener('change', aggiornaSelezione);
+        var testo = document.createElement('div');
+        testo.className = 'testo';
         var nome = document.createElement('div');
         nome.className = 'nome';
         nome.textContent = x.esito.split(' ')[0] + ' ' + x.tecnico;
@@ -383,20 +400,64 @@
         var d2 = document.createElement('div');
         d2.className = 'dettaglio';
         d2.textContent = x.qualifica + ' — ' + x.ora + ' (' + x.rilevatore + ')';
-        li.appendChild(nome); li.appendChild(d1); li.appendChild(d2);
+        testo.appendChild(nome); testo.appendChild(d1); testo.appendChild(d2);
+        li.appendChild(spunta); li.appendChild(testo);
         elenco.appendChild(li);
       });
+      aggiornaSelezione();
     }).catch(function (e) { elenco.textContent = ''; vuoto.textContent = e.message; elenco.appendChild(vuoto); });
   }
 
   function inviaMail() {
     if (!stato.gara) return;
-    if (!window.confirm('Inviare via mail il registro di "' + stato.gara + '"?')) return;
+    var email = $('emailDestinatario').value.trim();
+    if (email && !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]{2,}$/.test(email)) {
+      avviso('Indirizzo email non valido: ne serve uno solo.', 5000);
+      $('emailDestinatario').focus();
+      return;
+    }
+    if (!window.confirm('Inviare via mail il registro di "' + stato.gara + '"' + (email ? ' a ' + email : '') + '?')) return;
+    memo('email', email);
     var bottone = $('inviaMail');
     occupato(true, bottone, 'Invio…');
-    api('mail', { gara: stato.gara }).then(function (r) {
+    api('mail', { gara: stato.gara, destinatario: email }).then(function (r) {
       occupato(false, bottone);
-      avviso(r.ok ? 'Mail inviata a ' + r.destinatario + ' (' + r.n + ' registrazioni).' : (r.errore || 'Invio non riuscito.'), 6000);
+      if (!r.ok) { avviso(r.errore || 'Invio non riuscito.', 6000); return; }
+      avviso('Mail inviata a ' + r.destinatario + (r.copia ? ' (copia a ' + r.copia + ')' : '') + ' - ' + r.n + ' registrazioni.', 7000);
+    }).catch(function (e) { occupato(false, bottone); avviso(e.message, 6000); });
+  }
+
+  /* ---------- eliminazione ---------- */
+
+  function eliminaSelezionate() {
+    var spunte = Array.prototype.slice.call(document.querySelectorAll('#elencoRegistro input:checked'));
+    if (!spunte.length) return;
+    if (!window.confirm('Eliminare definitivamente ' + spunte.length + (spunte.length === 1 ? ' voce' : ' voci') + ' dal registro?')) return;
+    var bottone = $('eliminaSelezionate');
+    occupato(true, bottone, 'Elimino…');
+    api('elimina', {
+      gara: stato.gara,
+      voci: spunte.map(function (c) { return { riga: Number(c.dataset.riga), chiave: c.dataset.chiave }; })
+    }).then(function (r) {
+      occupato(false, bottone);
+      if (!r.ok) { avviso(r.errore || 'Eliminazione non riuscita.', 6000); return; }
+      avviso('Eliminate: ' + r.eliminate + (r.saltate ? ' (non eliminate ' + r.saltate + ': il registro era cambiato, controlla l\'elenco)' : ''), 6000);
+      caricaRegistro();
+    }).catch(function (e) { occupato(false, bottone); avviso(e.message, 6000); });
+  }
+
+  function azzeraRegistro() {
+    var codiceAdmin = $('codiceAdminReset').value;
+    if (!codiceAdmin) { avviso('Inserisci il codice amministratore.'); return; }
+    if (!window.confirm('Azzerare DEFINITIVAMENTE il registro di "' + stato.gara + '"? L\'operazione non si può annullare.')) return;
+    var bottone = $('azzeraRegistro');
+    occupato(true, bottone, 'Azzero…');
+    api('reset', { gara: stato.gara, codiceAdmin: codiceAdmin }).then(function (r) {
+      occupato(false, bottone);
+      if (!r.ok) { avviso(r.errore || 'Azzeramento non riuscito.', 6000); return; }
+      $('codiceAdminReset').value = '';
+      avviso('Registro azzerato: ' + r.eliminate + ' voci eliminate.', 6000);
+      caricaRegistro();
     }).catch(function (e) { occupato(false, bottone); avviso(e.message, 6000); });
   }
 
@@ -492,6 +553,8 @@
     });
     $('aggiornaRegistro').addEventListener('click', caricaRegistro);
     $('inviaMail').addEventListener('click', inviaMail);
+    $('eliminaSelezionate').addEventListener('click', eliminaSelezionate);
+    $('azzeraRegistro').addEventListener('click', azzeraRegistro);
     $('aggiornaDati').addEventListener('click', aggiornaDati);
   }
 

@@ -86,7 +86,21 @@
             <button id="aggiornaRegistro" class="secondario">Aggiorna</button>
           </div>
           <ul id="elencoRegistro" class="elenco"></ul>
+          <button id="eliminaSelezionate" class="secondario grande pericolo" disabled>Elimina le voci selezionate</button>
+
+          <h3>Invia il registro via mail</h3>
+          <label for="emailDestinatario">Indirizzo email del destinatario</label>
+          <input id="emailDestinatario" type="email" autocomplete="email" inputmode="email" placeholder="nome@esempio.it">
+          <p class="nota">L'indirizzo predefinito resta sempre in copia. Se lasci vuoto, la mail va solo a quello.</p>
           <button id="inviaMail" class="secondario grande">Invia il registro via mail</button>
+
+          <details class="zona-pericolo">
+            <summary>Azzera il registro di questa gara</summary>
+            <p class="nota">Elimina definitivamente tutte le registrazioni della gara selezionata. Serve il codice amministratore.</p>
+            <label for="codiceAdminReset">Codice amministratore</label>
+            <input id="codiceAdminReset" type="password" autocomplete="off">
+            <button id="azzeraRegistro" class="secondario grande pericolo">Azzera il registro di questa gara</button>
+          </details>
         </div>
       </section>
 
