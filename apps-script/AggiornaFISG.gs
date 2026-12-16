@@ -56,6 +56,34 @@ function aggiornaAllApertura() {
   aggiornaDati();
 }
 
+/* ---------- STATO DELL'AGGIORNAMENTO ---------- */
+
+// Data dell'ultimo aggiornamento (salvata) e conteggi letti in questo momento dalle schede Tecnici e Gare
+function statoAggiornamento_(ss) {
+  var dp = PropertiesService.getDocumentProperties();
+  var quando = String(dp.getProperty('ultimoAggiornamento') || '').split(' - ')[0]; // compatibile con il vecchio formato
+  var gare = righe_(ss, FOGLIO.GARE).filter(function (r) { return String(r[0] || '').trim(); });
+  return {
+    quando: quando,
+    esito: String(dp.getProperty('esitoAggiornamento') || ''),
+    tecnici: righe_(ss, FOGLIO.TECNICI).filter(function (r) { return String(r[0] || '').trim(); }).length,
+    gare: gare.length,
+    senzaTipo: gare.filter(function (r) { return !String(r[2] || '').trim(); }).length
+  };
+}
+
+// Scrive nella scheda Controllo (A17/B17): data e ora dell'aggiornamento, numero di tecnici e di gare
+function scriviStatoNelFoglio_(ss, sh) {
+  sh = sh || ss.getSheetByName(FOGLIO.CONTROLLO);
+  if (!sh) return;
+  var st = statoAggiornamento_(ss);
+  var testo = (st.quando || 'data non registrata') + ' - Tecnici: ' + st.tecnici + ' | Gare: ' + st.gare +
+    (st.senzaTipo ? ' (tipo mancante per ' + st.senzaTipo + ')' : '') +
+    (/NON/.test(st.esito) ? ' | ' + st.esito : '');
+  sh.getRange(FISG.STATO.etichetta).setValue('Ultimo aggiornamento').setFontWeight('bold');
+  sh.getRange(FISG.STATO.testo).setValue(testo).setWrap(true);
+}
+
 /* ---------- AGGIORNAMENTO ---------- */
 
 function aggiornaDati() {
@@ -90,12 +118,10 @@ function aggiornaDati() {
   PropertiesService.getDocumentProperties().setProperty('prossimoAggiornamento', String(Date.now() + attesaOre * 3600 * 1000));
 
   var quando = Utilities.formatDate(new Date(), 'Europe/Rome', 'dd/MM/yyyy HH:mm');
-  var sh = ss.getSheetByName(FOGLIO.CONTROLLO);
-  if (sh) {
-    sh.getRange(FISG.STATO.etichetta).setValue('Ultimo aggiornamento').setFontWeight('bold');
-    sh.getRange(FISG.STATO.testo).setValue(quando + ' - ' + esiti.join(' | ')).setWrap(true);
-  }
-  PropertiesService.getDocumentProperties().setProperty('ultimoAggiornamento', quando + ' - ' + testoEsiti);
+  var dp = PropertiesService.getDocumentProperties();
+  dp.setProperty('ultimoAggiornamento', quando);
+  dp.setProperty('esitoAggiornamento', testoEsiti);
+  scriviStatoNelFoglio_(ss);
   try { ss.toast(testoEsiti, 'Aggiornamento FISG', 8); } catch (e) { /* chiamato dalla web-app: nessuna interfaccia */ }
   return testoEsiti;
 }

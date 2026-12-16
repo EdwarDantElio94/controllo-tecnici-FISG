@@ -161,6 +161,7 @@ function creaControllo_(ss) {
   sh.setColumnWidth(2, 260);
   sh.getRange('B3:B16').setWrap(true);
   aggiornaElencoTecnici_(ss);
+  if (typeof scriviStatoNelFoglio_ === 'function') scriviStatoNelFoglio_(ss, sh); // ripristina la riga "Ultimo aggiornamento"
   ss.setActiveSheet(sh);
 }
 

@@ -207,3 +207,13 @@ input[type=email]:focus-visible { outline: 3px solid var(--focus); outline-offse
 .tema:focus-visible { outline: 3px solid var(--primario-testo); outline-offset: 2px; }
 /* schermata di accesso: scheda centrale */
 #accesso { max-width: 440px; margin: 8vh auto 0; }
+
+#ultimoAggiornamento { white-space: pre-line; }
+/* i pulsanti non devono toccare i campi sopra */
+#formAccesso button { margin-top: 14px; min-height: 44px; padding: 8px 22px; }
+#tab-dati .grande, #tab-registro .grande { margin-top: 14px; min-height: 46px; font-size: 1rem; }
+#tab-dati input + .grande, #tab-dati .nota + .grande { margin-top: 14px; }
+@media (min-width: 1100px) {
+  #tab-dati .grande, #tab-registro .grande { margin-top: 12px; min-height: 42px; }
+  #formAccesso button { margin-top: 14px; }
+}

@@ -466,9 +466,15 @@
   /* ---------- dati FISG ---------- */
 
   function mostraUltimoAggiornamento() {
-    $('ultimoAggiornamento').textContent = stato.dati.ultimoAggiornamento
-      ? 'Ultimo aggiornamento: ' + stato.dati.ultimoAggiornamento
-      : 'Ultimo aggiornamento non disponibile.';
+    var a = stato.dati.aggiornamento || {};
+    var righe = [];
+    righe.push('Tecnici in elenco: ' + (a.tecnici || 0) + ' · Gare: ' + (a.gare || 0) +
+      (a.senzaTipo ? ' (tipo non noto per ' + a.senzaTipo + ')' : ''));
+    righe.push(a.quando
+      ? 'Ultimo aggiornamento: ' + a.quando
+      : 'Ultimo aggiornamento: non ancora registrato (compare dopo il prossimo aggiornamento)');
+    if (a.esito && /NON/.test(a.esito)) righe.push('Esito: ' + a.esito);
+    $('ultimoAggiornamento').textContent = righe.join('\n');
   }
 
   function aggiornaDati() {

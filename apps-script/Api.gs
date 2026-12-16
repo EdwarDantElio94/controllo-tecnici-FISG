@@ -104,7 +104,7 @@ function datiIniziali_(ss) {
   return {
     gare: gare, tecnici: tecnici,
     discipline: DISCIPLINE, fasce: FASCE, categorie: CATEGORIE, tipiSenzaFascia: TIPI_SENZA_FASCIA,
-    ultimoAggiornamento: PropertiesService.getDocumentProperties().getProperty('ultimoAggiornamento') || ''
+    aggiornamento: statoAggiornamento_(ss)
   };
 }
 
@@ -237,5 +237,5 @@ function aggiornaWeb_(req) {
     return { ok: false, errore: 'Codice amministratore non valido.' };
   }
   var esito = aggiornaDati();
-  return { ok: true, esito: esito, ultimoAggiornamento: PropertiesService.getDocumentProperties().getProperty('ultimoAggiornamento') || '' };
+  return { ok: true, esito: esito };
 }
