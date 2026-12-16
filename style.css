@@ -189,7 +189,7 @@ input[type=email]:focus-visible { outline: 3px solid var(--focus); outline-offse
 }
 @media (min-width: 1100px) and (max-height: 820px) {
   .interruttore small { display: none; }
-  #tab-dati .nota:not(#ultimoAggiornamento) { display: none; }
+  #tab-dati .nota:not(#ultimoAggiornamento):not(#notaAggiornamento) { display: none; }
 }
 
 .piede { max-width: 640px; margin: 0 auto; padding: 4px 16px 20px; font-size: .82rem; color: var(--tenue); text-align: center; }

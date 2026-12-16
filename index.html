@@ -16,8 +16,8 @@
   <header class="testata">
     <h1>Controllo tecnici FISG</h1>
     <div class="azioni">
-      <button id="apriImpostazioni" class="tema" type="button" hidden>⚙️ Impostazioni</button>
       <button id="tema" class="tema" type="button" aria-label="Cambia tema">🌙 Scuro</button>
+      <button id="apriImpostazioni" class="tema" type="button" hidden>⚙️ Impostazioni</button>
       <button id="esci" class="link" hidden>Esci</button>
     </div>
   </header>
@@ -130,10 +130,10 @@
           </details>
         </div>
         <div class="scheda">
-          <h2>Dati FISG</h2>
+          <h2>Aggiornamento manuale tecnici e gare</h2>
           <p id="ultimoAggiornamento" class="nota"></p>
-          <p class="nota">L'elenco dei tecnici e il calendario si aggiornano da soli una volta al mese.
-            L'aggiornamento manuale richiede il codice amministratore.</p>
+          <p id="notaAggiornamento" class="nota">Scarica subito l'elenco dei tecnici e il calendario gare dal sito FISG
+            (si aggiornano già da soli una volta al mese). Serve il codice amministratore.</p>
           <label for="codiceAdmin">Codice amministratore</label>
           <input id="codiceAdmin" type="password" autocomplete="off">
           <button id="aggiornaDati" class="secondario grande">Aggiorna ora da FISG</button>
