@@ -114,6 +114,7 @@
     mostraUltimoAggiornamento();
     aggiornaFascia();
     mostraEsito(null);
+    applicaLayout();
   }
 
   function gareOrdinate() {
@@ -350,6 +351,7 @@
       stato.risultato = null;
       mostraEsito(null);
       $('tecnico').focus();
+      if (!$('tab-registro').hidden) caricaRegistro();
     }).catch(function (e) {
       occupato(false, bottone);
       bottone.disabled = !stato.risultato;
@@ -487,7 +489,21 @@
 
   /* ---------- schede ---------- */
 
+  var desktop = window.matchMedia('(min-width: 1100px)');
+
+  // Su computer le tre sezioni sono sempre visibili, affiancate
+  function applicaLayout() {
+    if (!stato.dati) return;
+    if (desktop.matches) {
+      ['controllo', 'registro', 'dati'].forEach(function (t) { $('tab-' + t).hidden = false; });
+      caricaRegistro();
+    } else {
+      mostraScheda('controllo');
+    }
+  }
+
   function mostraScheda(nome) {
+    if (desktop.matches) return;
     ['controllo', 'registro', 'dati'].forEach(function (t) { $('tab-' + t).hidden = t !== nome; });
     Array.prototype.forEach.call(document.querySelectorAll('.schede button'), function (b) {
       b.setAttribute('aria-selected', b.dataset.tab === nome ? 'true' : 'false');
@@ -559,6 +575,7 @@
   }
 
   collega();
+  desktop.addEventListener('change', applicaLayout);
   var codiceSalvato = memo('codice');
   if (codiceSalvato) entra(codiceSalvato);
 })();

@@ -35,39 +35,51 @@
       <nav class="schede" role="tablist" aria-label="Sezioni">
         <button role="tab" data-tab="controllo" aria-selected="true">Controllo</button>
         <button role="tab" data-tab="registro" aria-selected="false">Registro</button>
-        <button role="tab" data-tab="dati" aria-selected="false">Dati</button>
+        <button role="tab" data-tab="dati" aria-selected="false">Strumenti</button>
       </nav>
 
       <section id="tab-controllo" role="tabpanel">
         <div class="scheda">
-          <label for="rilevatore">Rilevatore (chi registra)</label>
-          <input id="rilevatore" type="text" autocomplete="name" maxlength="60" placeholder="Nome e cognome">
-
-          <label for="tecnico">Tecnico</label>
-          <div class="suggerimenti-box">
-            <input id="tecnico" type="text" autocomplete="off" autocapitalize="words" maxlength="120"
-                   placeholder="Scrivi cognome o nome" role="combobox" aria-expanded="false" aria-controls="suggerimenti">
-            <ul id="suggerimenti" role="listbox" hidden></ul>
+          <div class="campo c-rilevatore">
+            <label for="rilevatore">Rilevatore (chi registra)</label>
+            <input id="rilevatore" type="text" autocomplete="name" maxlength="60" placeholder="Nome e cognome">
           </div>
 
-          <span class="etichetta" id="lblDisciplina">Disciplina</span>
-          <div id="disciplina" class="segmenti" role="radiogroup" aria-labelledby="lblDisciplina"></div>
+          <div class="campo c-tecnico">
+            <label for="tecnico">Registrazione tecnico</label>
+            <div class="suggerimenti-box">
+              <input id="tecnico" type="text" autocomplete="off" autocapitalize="words" maxlength="120"
+                     placeholder="Scrivi cognome o nome" role="combobox" aria-expanded="false" aria-controls="suggerimenti">
+              <ul id="suggerimenti" role="listbox" hidden></ul>
+            </div>
+          </div>
 
-          <div id="bloccoFascia">
+          <div class="campo c-disciplina">
+            <span class="etichetta" id="lblDisciplina">Disciplina</span>
+            <div id="disciplina" class="segmenti" role="radiogroup" aria-labelledby="lblDisciplina"></div>
+          </div>
+
+          <div class="campo c-fascia" id="bloccoFascia">
             <span class="etichetta" id="lblFascia">Fascia</span>
             <div id="fascia" class="segmenti" role="radiogroup" aria-labelledby="lblFascia"></div>
           </div>
 
-          <label for="categoria">Categoria (facoltativa)</label>
-          <select id="categoria"></select>
+          <div class="campo c-categoria">
+            <label for="categoria">Categoria (facoltativa)</label>
+            <select id="categoria"></select>
+          </div>
 
-          <label for="atleta">Atleta (facoltativo)</label>
-          <input id="atleta" type="text" maxlength="120" autocomplete="off" placeholder="Nome e cognome">
+          <div class="campo c-atleta">
+            <label for="atleta">Atleta (facoltativo)</label>
+            <input id="atleta" type="text" maxlength="120" autocomplete="off" placeholder="Nome e cognome">
+          </div>
 
-          <label class="interruttore">
-            <input id="delega" type="checkbox">
-            <span>Delega? <small>(autocertificazione del tecnico)</small></span>
-          </label>
+          <div class="campo c-delega">
+            <label class="interruttore">
+              <input id="delega" type="checkbox">
+              <span>Delega? <small>(autocertificazione del tecnico)</small></span>
+            </label>
+          </div>
         </div>
 
         <div id="esito" class="esito vuoto" role="status" aria-live="polite">
@@ -88,12 +100,19 @@
           <ul id="elencoRegistro" class="elenco"></ul>
           <button id="eliminaSelezionate" class="secondario grande pericolo" disabled>Elimina le voci selezionate</button>
 
-          <h3>Invia il registro via mail</h3>
+        </div>
+      </section>
+
+      <section id="tab-dati" role="tabpanel" hidden>
+        <div class="scheda">
+          <h2>Invia il registro via mail</h2>
           <label for="emailDestinatario">Indirizzo email del destinatario</label>
           <input id="emailDestinatario" type="email" autocomplete="email" inputmode="email" placeholder="nome@esempio.it">
           <p class="nota">L'indirizzo predefinito resta sempre in copia. Se lasci vuoto, la mail va solo a quello.</p>
           <button id="inviaMail" class="secondario grande">Invia il registro via mail</button>
 
+        </div>
+        <div class="scheda">
           <details class="zona-pericolo">
             <summary>Azzera il registro di questa gara</summary>
             <p class="nota">Elimina definitivamente tutte le registrazioni della gara selezionata. Serve il codice amministratore.</p>
@@ -102,9 +121,6 @@
             <button id="azzeraRegistro" class="secondario grande pericolo">Azzera il registro di questa gara</button>
           </details>
         </div>
-      </section>
-
-      <section id="tab-dati" role="tabpanel" hidden>
         <div class="scheda">
           <h2>Dati FISG</h2>
           <p id="ultimoAggiornamento" class="nota"></p>
@@ -117,6 +133,13 @@
       </section>
     </div>
   </main>
+
+  <footer class="piede">
+    Ogni informazione (elenco tecnici e gare) è stata ottenuta dal sito FISG:
+    <a href="https://www.fisg.it/tecnici-udg/?function=t" target="_blank" rel="noopener">albo tecnici</a> ·
+    <a href="https://www.fisg.it/calendario-artistico/" target="_blank" rel="noopener">calendario gare</a> ·
+    <a href="https://www.fisg.it/" target="_blank" rel="noopener">www.fisg.it</a>
+  </footer>
 
   <div id="avviso" class="avviso" role="status" aria-live="polite" hidden></div>
   <script src="config.js"></script>
