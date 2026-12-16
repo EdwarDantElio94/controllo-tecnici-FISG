@@ -97,7 +97,7 @@ function dataIso_(d) {
 
 function datiIniziali_(ss) {
   var gare = righe_(ss, FOGLIO.GARE).filter(function (r) { return r[0]; }).map(function (r) {
-    return { nome: String(r[0]), data: dataIso_(r[1]), tipo: String(r[2] || ''), id: String(r[3] || ''), luogo: String(r[4] || '') };
+    return { nome: String(r[0]), data: dataIso_(r[1]), dataFine: dataIso_(r[5]), tipo: String(r[2] || ''), id: String(r[3] || ''), luogo: String(r[4] || '') };
   });
   var tecnici = righe_(ss, FOGLIO.TECNICI).map(function (r) { return (String(r[0]) + ' ' + String(r[1])).trim(); })
     .filter(String).sort();

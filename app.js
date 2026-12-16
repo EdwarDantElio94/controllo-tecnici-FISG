@@ -121,6 +121,13 @@
     return stato.dati.gare.slice().sort(function (a, b) { return (a.data || '').localeCompare(b.data || ''); });
   }
 
+  // "data inizio - data fine" (se la fine non è nota, solo l'inizio)
+  function periodo(g) {
+    var inizio = formatoData(g.data), fine = formatoData(g.dataFine);
+    if (!inizio) return '';
+    return fine ? inizio + ' - ' + fine : inizio;
+  }
+
   function riempiGare() {
     var sel = $('gara');
     sel.textContent = '';
@@ -133,10 +140,10 @@
     gare.forEach(function (g) {
       var o = document.createElement('option');
       o.value = g.nome;
-      var d = formatoData(g.data);
-      o.textContent = (d ? d.slice(0, 5) + ' · ' : '') + g.nome + (g.tipo ? ' (' + g.tipo + ')' : '');
+      var p = periodo(g);
+      o.textContent = (p ? p + ' - ' : '') + g.nome;
       sel.appendChild(o);
-      if (!predefinita && g.data >= iso) predefinita = g.nome;
+      if (!predefinita && (g.dataFine || g.data) >= iso) predefinita = g.nome;
     });
     var scelta = gare.some(function (g) { return g.nome === salvata; }) ? salvata : (predefinita || (gare[0] && gare[0].nome) || '');
     sel.value = scelta;
@@ -151,7 +158,7 @@
   function mostraInfoGara() {
     var g = garaCorrente();
     $('garaInfo').textContent = g
-      ? [formatoData(g.data), g.tipo ? 'Tipo: ' + g.tipo : 'Tipo non noto', g.luogo].filter(Boolean).join(' · ')
+      ? [periodo(g), g.tipo ? 'Tipo: ' + g.tipo : 'Tipo non noto', g.luogo].filter(Boolean).join(' · ')
       : '';
   }
 

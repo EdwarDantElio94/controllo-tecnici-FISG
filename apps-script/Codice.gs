@@ -60,7 +60,7 @@ function configura() {
     ]);
 
   creaScheda_(ss, FOGLIO.GARE,
-    ['Nome gara', 'Data', 'Tipo', 'Id FISG', 'Luogo'],
+    ['Nome gara', 'Data', 'Tipo', 'Id FISG', 'Luogo', 'Data fine', 'Date (testo FISG)'],
     [
       ['Prova Sociale', new Date(2027, 0, 9), 'Sociale', '', ''],
       ['Prova Regionale', new Date(2027, 0, 16), 'Regionale', '', ''],

@@ -301,13 +301,14 @@ function aggiornaGare_(ss) {
   var valori = gare.map(function (g) {
     var etichetta = g.nome;
     if (conteggio[g.nome] > 1 && g.data) etichetta += ' (' + formatoData_(g.data, false) + ')';
-    return [etichetta, g.data || '', g.tipo, g.id, g.luogo];
+    return [etichetta, g.data || '', g.tipo, g.id, g.luogo, g.dataFine || '', g.dateTesto || ''];
   });
 
-  sh.getRange(1, 1, 1, 5).setValues([['Nome gara', 'Data', 'Tipo', 'Id FISG', 'Luogo']]).setFontWeight('bold');
-  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(5, sh.getLastColumn())).clearContent();
-  sh.getRange(2, 1, valori.length, 5).setValues(valori);
+  sh.getRange(1, 1, 1, 7).setValues([['Nome gara', 'Data', 'Tipo', 'Id FISG', 'Luogo', 'Data fine', 'Date (testo FISG)']]).setFontWeight('bold');
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(7, sh.getLastColumn())).clearContent();
+  sh.getRange(2, 1, valori.length, 7).setValues(valori);
   sh.getRange(2, 2, valori.length, 1).setNumberFormat('dd/MM/yyyy');
+  sh.getRange(2, 6, valori.length, 1).setNumberFormat('dd/MM/yyyy');
   sh.getRange(2, 3, valori.length, 1).setDataValidation(lista_(TIPI_GARA, true));
   sh.setFrozenRows(1);
 
@@ -438,13 +439,32 @@ function parsaBox_(box) {
   // Date: blocco dopo calendar.svg, altrimenti la prima data nel testo
   var blocco = h.match(/calendar\.svg[\s\S]*?<div[^>]*>([\s\S]*?)<\/div>/i);
   var testoDate = blocco ? testo_(blocco[1]) : t;
-  var d = testoDate.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-  var data = d ? new Date(Number(d[3]), Number(d[2]) - 1, Number(d[1])) : '';
+  var date = intervalloDate_(testoDate);
+  var data = date.inizio, dataFine = date.fine;
 
   var lm = h.match(/location\.svg[\s\S]*?<div[^>]*>([\s\S]*?)<\/div>/i);
   var luogo = lm ? testo_(lm[1]).replace(/\n/g, ' ') : '';
 
-  return { id: id, nome: nome, data: data, tipo: '', luogo: luogo };
+  return { id: id, nome: nome, data: data, dataFine: dataFine, dateTesto: testoDate.replace(/\s+/g, ' ').trim(), tipo: '', luogo: luogo };
+}
+
+// Ricava data di inizio e di fine dal testo delle date di una gara.
+// Casi gestiti: "20/12/2026 - 21/12/2026", "20 - 21/12/2026", "20/12/2026" (un solo giorno: la fine coincide con l'inizio).
+function intervalloDate_(testo) {
+  var t = String(testo || '');
+  var crea = function (g, m, a) { return new Date(Number(a), Number(m) - 1, Number(g)); };
+  var complete = [], re = /(\d{1,2})\/(\d{1,2})\/(\d{4})/g, m;
+  while ((m = re.exec(t)) !== null) complete.push(m);
+  if (!complete.length) return { inizio: '', fine: '' };
+  if (complete.length >= 2) {
+    var ultimo = complete[complete.length - 1];
+    return { inizio: crea(complete[0][1], complete[0][2], complete[0][3]), fine: crea(ultimo[1], ultimo[2], ultimo[3]) };
+  }
+  var unica = complete[0];
+  var breve = t.match(/(\d{1,2})\s*[-\u2013\u2014]\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/); // "20 - 21/12/2026"
+  if (breve) return { inizio: crea(breve[1], breve[3], breve[4]), fine: crea(breve[2], breve[3], breve[4]) };
+  var d = crea(unica[1], unica[2], unica[3]);
+  return { inizio: d, fine: d };
 }
 
 // Il campo "Livello" ha la precedenza: il "Formato" può dire "Internazionali Interclub" anche per gare nazionali
