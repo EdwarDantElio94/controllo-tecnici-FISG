@@ -16,6 +16,7 @@
   <header class="testata">
     <h1>Controllo tecnici FISG</h1>
     <div class="azioni">
+      <button id="apriImpostazioni" class="tema" type="button" hidden>⚙️ Impostazioni</button>
       <button id="tema" class="tema" type="button" aria-label="Cambia tema">🌙 Scuro</button>
       <button id="esci" class="link" hidden>Esci</button>
     </div>
@@ -140,6 +141,49 @@
       </section>
     </div>
   </main>
+
+  <dialog id="impostazioni" aria-labelledby="titoloImpostazioni">
+    <form method="dialog" class="impostazioni-corpo">
+      <div class="riga">
+        <h2 id="titoloImpostazioni">Impostazioni</h2>
+        <button class="secondario" value="chiudi">Chiudi</button>
+      </div>
+      <p class="nota">Valgono solo per questo dispositivo e si salvano nel browser.</p>
+
+      <fieldset>
+        <legend>Dopo la registrazione</legend>
+        <p class="nota">Cosa resta compilato per il tecnico successivo (il nome del tecnico si azzera sempre).</p>
+        <label class="spunta"><input type="checkbox" data-mantieni="disciplina"> Disciplina</label>
+        <label class="spunta"><input type="checkbox" data-mantieni="fascia"> Fascia</label>
+        <label class="spunta"><input type="checkbox" data-mantieni="categoria"> Categoria</label>
+        <label class="spunta"><input type="checkbox" data-mantieni="atleta"> Atleta</label>
+        <label class="spunta"><input type="checkbox" data-mantieni="delega"> Delega</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Dimensione del testo</legend>
+        <div class="segmenti" id="dimensioneTesto" role="radiogroup" aria-label="Dimensione del testo">
+          <button type="button" role="radio" aria-checked="false" data-testo="normale">Normale</button>
+          <button type="button" role="radio" aria-checked="false" data-testo="grande">Grande</button>
+          <button type="button" role="radio" aria-checked="false" data-testo="enorme">Molto grande</button>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Gare da mostrare</legend>
+        <label for="nascondiGare">Nascondi le gare concluse da più di</label>
+        <select id="nascondiGare">
+          <option value="0">Mostra tutte</option>
+          <option value="1">1 giorno</option>
+          <option value="7">7 giorni</option>
+          <option value="30">30 giorni</option>
+          <option value="90">90 giorni</option>
+        </select>
+        <span class="etichetta">Tipo di gara</span>
+        <div id="filtroTipi" class="spunte"></div>
+      </fieldset>
+    </form>
+  </dialog>
 
   <footer class="piede">
     Ogni informazione (elenco tecnici e gare) è stata ottenuta dal sito FISG:

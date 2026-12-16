@@ -10,6 +10,38 @@
 
   /* ---------- utilità ---------- */
 
+  /* ---------- impostazioni del dispositivo ---------- */
+
+  var PREDEFINITE = {
+    mantieni: { disciplina: true, fascia: true, categoria: true, atleta: false, delega: false },
+    testo: 'normale',
+    nascondiGiorni: 30,   // 0 = mostra tutte le gare
+    tipi: null            // null = tutti i tipi; altrimenti elenco dei tipi mostrati ('' = tipo non noto)
+  };
+  var DIMENSIONI = { normale: '100%', grande: '118%', enorme: '135%' };
+  var impostazioni = JSON.parse(JSON.stringify(PREDEFINITE));
+
+  function caricaImpostazioni() {
+    try {
+      var salvate = JSON.parse(memo('impostazioni') || '{}');
+      if (salvate.mantieni) Object.keys(PREDEFINITE.mantieni).forEach(function (k) {
+        if (typeof salvate.mantieni[k] === 'boolean') impostazioni.mantieni[k] = salvate.mantieni[k];
+      });
+      if (DIMENSIONI[salvate.testo]) impostazioni.testo = salvate.testo;
+      if (typeof salvate.nascondiGiorni === 'number') impostazioni.nascondiGiorni = salvate.nascondiGiorni;
+      if (Array.isArray(salvate.tipi)) impostazioni.tipi = salvate.tipi;
+    } catch (e) { /* impostazioni non leggibili: restano quelle predefinite */ }
+    applicaDimensioneTesto();
+  }
+
+  function salvaImpostazioni() {
+    memo('impostazioni', JSON.stringify(impostazioni));
+  }
+
+  function applicaDimensioneTesto() {
+    document.documentElement.style.fontSize = DIMENSIONI[impostazioni.testo];
+  }
+
   function memo(chiave, valore) {
     try {
       if (valore === undefined) return window.localStorage.getItem(chiave) || '';
@@ -90,6 +122,7 @@
     stato.dati = null;
     $('app').hidden = true;
     $('esci').hidden = true;
+    $('apriImpostazioni').hidden = true;
     $('accesso').hidden = false;
     $('codice').value = '';
   }
@@ -97,6 +130,7 @@
   /* ---------- interfaccia ---------- */
 
   function avvia() {
+    $('apriImpostazioni').hidden = false;
     $('accesso').hidden = true;
     $('app').hidden = false;
     $('esci').hidden = false;
@@ -121,6 +155,22 @@
     return stato.dati.gare.slice().sort(function (a, b) { return (a.data || '').localeCompare(b.data || ''); });
   }
 
+  // Gare da proporre nel menu, secondo le impostazioni (conclusione e tipo)
+  function gareVisibili() {
+    var limite = '';
+    if (impostazioni.nascondiGiorni > 0) {
+      var d = new Date();
+      d.setDate(d.getDate() - impostazioni.nascondiGiorni);
+      limite = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    }
+    return gareOrdinate().filter(function (g) {
+      var fine = g.dataFine || g.data;
+      if (limite && fine && fine < limite) return false;
+      if (impostazioni.tipi && impostazioni.tipi.indexOf(g.tipo || '') < 0) return false;
+      return true;
+    });
+  }
+
   // "data inizio - data fine" (se la fine non è nota, solo l'inizio)
   function periodo(g) {
     var inizio = formatoData(g.data), fine = formatoData(g.dataFine);
@@ -131,10 +181,10 @@
   function riempiGare() {
     var sel = $('gara');
     sel.textContent = '';
-    var gare = gareOrdinate();
+    var gare = gareVisibili();
     var oggi = new Date();
     var iso = oggi.getFullYear() + '-' + ('0' + (oggi.getMonth() + 1)).slice(-2) + '-' + ('0' + oggi.getDate()).slice(-2);
-    var salvata = memo('gara');
+    var salvata = stato.gara || memo('gara');
     var predefinita = '';
 
     gare.forEach(function (g) {
@@ -145,6 +195,12 @@
       sel.appendChild(o);
       if (!predefinita && (g.dataFine || g.data) >= iso) predefinita = g.nome;
     });
+    if (!gare.length) {
+      var vuota = document.createElement('option');
+      vuota.value = '';
+      vuota.textContent = 'Nessuna gara con questi filtri (vedi Impostazioni)';
+      sel.appendChild(vuota);
+    }
     var scelta = gare.some(function (g) { return g.nome === salvata; }) ? salvata : (predefinita || (gare[0] && gare[0].nome) || '');
     sel.value = scelta;
     stato.gara = scelta;
@@ -335,6 +391,16 @@
 
   /* ---------- registrazione ---------- */
 
+  // Azzera i campi che, secondo le impostazioni, non devono restare compilati
+  function azzeraCampiDopoRegistrazione() {
+    var m = impostazioni.mantieni;
+    if (!m.atleta) { $('atleta').value = ''; stato.atleta = ''; }
+    if (!m.delega) { $('delega').checked = false; stato.delega = false; }
+    if (!m.categoria) { $('categoria').value = ''; stato.categoria = ''; }
+    if (!m.disciplina) { stato.disciplina = ''; memo('disciplina', null); aggiornaSegmenti('disciplina'); }
+    if (!m.fascia) { stato.fascia = ''; memo('fascia', null); aggiornaSegmenti('fascia'); }
+  }
+
   function registra() {
     var rilevatore = $('rilevatore').value.trim();
     if (!rilevatore) { avviso('Indica il nome del rilevatore.'); $('rilevatore').focus(); return; }
@@ -353,8 +419,9 @@
         return;
       }
       avviso('Registrato: ' + p.tecnico);
-      $('tecnico').value = ''; $('atleta').value = ''; $('delega').checked = false;
-      stato.tecnico = ''; stato.atleta = ''; stato.delega = false;
+      $('tecnico').value = '';
+      stato.tecnico = '';
+      azzeraCampiDopoRegistrazione();
       stato.risultato = null;
       mostraEsito(null);
       $('tecnico').focus();
@@ -548,9 +615,88 @@
     mostraTema();
   }
 
+  /* ---------- finestra delle impostazioni ---------- */
+
+  function riempiFiltroTipi() {
+    var box = $('filtroTipi');
+    box.textContent = '';
+    var presenti = {};
+    stato.dati.gare.forEach(function (g) { presenti[g.tipo || ''] = true; });
+    var tutti = ['Sociale', 'Intersociale', 'Regionale', 'Interregionale', 'Nazionale', 'Internazionale', ''];
+    tutti.filter(function (t) { return presenti[t]; }).forEach(function (t) {
+      var l = document.createElement('label');
+      l.className = 'spunta';
+      var c = document.createElement('input');
+      c.type = 'checkbox';
+      c.dataset.tipo = t;
+      c.checked = !impostazioni.tipi || impostazioni.tipi.indexOf(t) >= 0;
+      c.addEventListener('change', cambiaFiltroTipi);
+      l.appendChild(c);
+      l.appendChild(document.createTextNode(' ' + (t || 'Tipo non noto')));
+      box.appendChild(l);
+    });
+  }
+
+  function cambiaFiltroTipi() {
+    var spunte = Array.prototype.slice.call($('filtroTipi').querySelectorAll('input'));
+    var attivi = spunte.filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.tipo; });
+    impostazioni.tipi = attivi.length === spunte.length ? null : attivi;
+    salvaImpostazioni();
+    aggiornaElencoGare();
+  }
+
+  function aggiornaElencoGare() {
+    var prima = stato.gara;
+    riempiGare();
+    aggiornaFascia();
+    if (stato.gara !== prima) {
+      memo('gara', stato.gara);
+      pianificaControllo(0);
+      if (!$('tab-registro').hidden) caricaRegistro();
+    }
+  }
+
+  function aggiornaSegmentoTesto() {
+    Array.prototype.forEach.call($('dimensioneTesto').children, function (b) {
+      b.setAttribute('aria-checked', b.dataset.testo === impostazioni.testo ? 'true' : 'false');
+    });
+  }
+
+  function apriImpostazioni() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-mantieni]'), function (c) {
+      c.checked = !!impostazioni.mantieni[c.dataset.mantieni];
+    });
+    $('nascondiGare').value = String(impostazioni.nascondiGiorni);
+    aggiornaSegmentoTesto();
+    riempiFiltroTipi();
+    var d = $('impostazioni');
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  }
+
+  function collegaImpostazioni() {
+    $('apriImpostazioni').addEventListener('click', apriImpostazioni);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-mantieni]'), function (c) {
+      c.addEventListener('change', function () { impostazioni.mantieni[c.dataset.mantieni] = c.checked; salvaImpostazioni(); });
+    });
+    Array.prototype.forEach.call($('dimensioneTesto').children, function (b) {
+      b.addEventListener('click', function () {
+        impostazioni.testo = b.dataset.testo;
+        salvaImpostazioni();
+        applicaDimensioneTesto();
+        aggiornaSegmentoTesto();
+      });
+    });
+    $('nascondiGare').addEventListener('change', function () {
+      impostazioni.nascondiGiorni = Number(this.value);
+      salvaImpostazioni();
+      aggiornaElencoGare();
+    });
+  }
+
   /* ---------- eventi ---------- */
 
   function collega() {
+    collegaImpostazioni();
     $('tema').addEventListener('click', cambiaTema);
     temaScuroSistema.addEventListener('change', mostraTema);
     mostraTema();
@@ -614,6 +760,7 @@
     $('aggiornaDati').addEventListener('click', aggiornaDati);
   }
 
+  caricaImpostazioni();
   collega();
   desktop.addEventListener('change', applicaLayout);
   var codiceSalvato = memo('codice');

@@ -45,6 +45,12 @@ l'esito è 🟡 e la verifica spetta alla Federazione.
 2. Su GitHub: **Settings → Pages → Source: Deploy from a branch → `main` / root**.
 3. L'indirizzo sarà `https://<utente>.github.io/controllo-tecnici-FISG/`.
 
+## Impostazioni del dispositivo
+
+Il pulsante **Impostazioni** (dopo l'accesso) permette di scegliere, per quel dispositivo: cosa resta compilato dopo una
+registrazione (disciplina, fascia, categoria, atleta, delega), la dimensione del testo, e quali gare mostrare nel menu
+(nascondere quelle concluse da più di N giorni, filtrare per tipo). Di base sono nascoste le gare concluse da più di 30 giorni.
+
 ## Sicurezza
 
 - Il repository è pubblico: **non inserire mai codici, email o elenchi di tecnici** nei file. L'URL in `config.js`
