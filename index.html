@@ -6,12 +6,19 @@
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#1f3a5f">
   <title>Controllo tecnici FISG</title>
+  <script>
+    /* Applica subito il tema scelto, per evitare il lampo di colore all'apertura */
+    try { var t = localStorage.getItem('tema'); if (t === 'chiaro' || t === 'scuro') document.documentElement.setAttribute('data-tema', t); } catch (e) {}
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="testata">
     <h1>Controllo tecnici FISG</h1>
-    <button id="esci" class="link" hidden>Esci</button>
+    <div class="azioni">
+      <button id="tema" class="tema" type="button" aria-label="Cambia tema">🌙 Scuro</button>
+      <button id="esci" class="link" hidden>Esci</button>
+    </div>
   </header>
 
   <main>

@@ -11,6 +11,11 @@
     --ok: #7fd18f; --ok-sf: #17301d; --att: #f0c75e; --att-sf: #3a2f10; --ko: #f19a9e; --ko-sf: #3b1a1c;
   }
 }
+:root[data-tema="scuro"] {
+  --sfondo: #0f141b; --scheda: #19212b; --testo: #e8edf3; --tenue: #9aa6b6; --bordo: #2c3745;
+  --primario: #4c82c9; --primario-testo: #0b1220; --focus: #7fb0f5;
+  --ok: #7fd18f; --ok-sf: #17301d; --att: #f0c75e; --att-sf: #3a2f10; --ko: #f19a9e; --ko-sf: #3b1a1c;
+}
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
@@ -193,3 +198,12 @@ input[type=email]:focus-visible { outline: 3px solid var(--focus); outline-offse
   .piede { max-width: none; width: 100%; padding: 4px 20px 8px; flex: none; }
   #elencoRegistro { scrollbar-gutter: stable; padding-right: 4px; }
 }
+
+.azioni { display: flex; align-items: center; gap: 12px; }
+.tema {
+  min-height: 36px; padding: 4px 12px; border-radius: 18px; font-size: .9rem;
+  background: transparent; color: inherit; border: 1px solid currentColor;
+}
+.tema:focus-visible { outline: 3px solid var(--primario-testo); outline-offset: 2px; }
+/* schermata di accesso: scheda centrale */
+#accesso { max-width: 440px; margin: 8vh auto 0; }

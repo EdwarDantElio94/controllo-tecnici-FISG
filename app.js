@@ -511,9 +511,36 @@
     if (nome === 'registro') caricaRegistro();
   }
 
+  /* ---------- tema chiaro / scuro ---------- */
+
+  var temaScuroSistema = window.matchMedia('(prefers-color-scheme: dark)');
+
+  function temaAttuale() {
+    var t = document.documentElement.getAttribute('data-tema');
+    return t === 'chiaro' || t === 'scuro' ? t : (temaScuroSistema.matches ? 'scuro' : 'chiaro');
+  }
+
+  function mostraTema() {
+    var scuro = temaAttuale() === 'scuro';
+    $('tema').textContent = scuro ? '☀️ Chiaro' : '🌙 Scuro';
+    $('tema').setAttribute('aria-label', scuro ? 'Passa al tema chiaro' : 'Passa al tema scuro');
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', scuro ? '#0f141b' : '#1f3a5f');
+  }
+
+  function cambiaTema() {
+    var nuovo = temaAttuale() === 'scuro' ? 'chiaro' : 'scuro';
+    document.documentElement.setAttribute('data-tema', nuovo);
+    memo('tema', nuovo);
+    mostraTema();
+  }
+
   /* ---------- eventi ---------- */
 
   function collega() {
+    $('tema').addEventListener('click', cambiaTema);
+    temaScuroSistema.addEventListener('change', mostraTema);
+    mostraTema();
     $('formAccesso').addEventListener('submit', function (ev) {
       ev.preventDefault();
       var c = $('codice').value.trim();
