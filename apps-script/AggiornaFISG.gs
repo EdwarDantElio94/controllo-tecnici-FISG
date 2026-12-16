@@ -14,7 +14,7 @@ var FISG = {
   BASE: 'https://www.fisg.it/wp-includes/sportform/ajax/',
   PAGINA_TECNICI: 'https://www.fisg.it/tecnici-udg/?function=t',
   CALENDARI: [{ url: 'https://www.fisg.it/calendario-artistico/', disciplina: '1' }], // per Danza/Sincro aggiungere pagina e codice disciplina
-  PAUSA_MS: 1000,       // pausa tra le richieste al calendario
+  PAUSA_MS: 400,        // pausa tra le richieste al calendario
   MAX_TIPI: 120,        // pagine gara lette per aggiornamento, per ricavare il tipo
   UA: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
   DISCIPLINE: ['Artistico', 'Danza', 'Sincro'],
@@ -59,6 +59,10 @@ function aggiornaAllApertura() {
 /* ---------- STATO DELL'AGGIORNAMENTO ---------- */
 
 // Data dell'ultimo aggiornamento (salvata) e conteggi letti in questo momento dalle schede Tecnici e Gare
+function secondi_(inizio) {
+  return Math.round((Date.now() - inizio) / 1000) + ' s';
+}
+
 function statoAggiornamento_(ss) {
   var dp = PropertiesService.getDocumentProperties();
   var quando = String(dp.getProperty('ultimoAggiornamento') || '').split(' - ')[0]; // compatibile con il vecchio formato
@@ -98,12 +102,14 @@ function aggiornaDati() {
   var esiti = [];
   try {
     try {
-      esiti.push('Tecnici: ' + aggiornaTecnici_(ss) + ' righe');
+      var t0 = Date.now();
+      esiti.push('Tecnici: ' + aggiornaTecnici_(ss) + ' righe (' + secondi_(t0) + ')');
     } catch (e) {
       esiti.push('Tecnici NON aggiornati (' + e.message + ')');
     }
     try {
-      esiti.push('Gare: ' + aggiornaGare_(ss) + ' righe');
+      var t1 = Date.now();
+      esiti.push('Gare: ' + aggiornaGare_(ss) + ' righe (' + secondi_(t1) + ')');
     } catch (e) {
       esiti.push('Gare NON aggiornate (' + e.message + ')');
     }
@@ -114,7 +120,7 @@ function aggiornaDati() {
 
   // Prossimo aggiornamento automatico: 30 giorni se tutto ok; 1 giorno se mancano tipi di gara; 1 ora se c'è stato un errore
   var testoEsiti = esiti.join(' | ');
-  var attesaOre = /NON/.test(testoEsiti) ? 1 : (/ancora da leggere/.test(testoEsiti) ? 24 : 24 * 30);
+  var attesaOre = /NON/.test(testoEsiti) ? 1 : (/da leggere al prossimo/.test(testoEsiti) ? 24 : 24 * 30);
   PropertiesService.getDocumentProperties().setProperty('prossimoAggiornamento', String(Date.now() + attesaOre * 3600 * 1000));
 
   var quando = Utilities.formatDate(new Date(), 'Europe/Rome', 'dd/MM/yyyy HH:mm');
@@ -293,7 +299,7 @@ function aggiornaGare_(ss) {
     });
   }
   gare.forEach(function (g) { g.tipo = noti[g.id] || ''; });
-  completaTipi_(gare);
+  var tipi = completaTipi_(gare);
 
   // Nomi unici: serve perché la scheda Controllo identifica la gara dal nome
   var conteggio = {};
@@ -313,7 +319,11 @@ function aggiornaGare_(ss) {
   sh.setFrozenRows(1);
 
   var senzaTipo = gare.filter(function (g) { return !g.tipo; }).length;
-  return valori.length + (senzaTipo ? ' (tipo ancora da leggere per ' + senzaTipo + ')' : '');
+  var dettaglio = [];
+  if (senzaTipo) dettaglio.push('tipo non noto per ' + senzaTipo);
+  if (tipi.rimanenti) dettaglio.push(tipi.rimanenti + ' da leggere al prossimo aggiornamento');
+  if (tipi.pagine) dettaglio.push('pagine gara lette: ' + tipi.pagine);
+  return valori.length + (dettaglio.length ? ' (' + dettaglio.join(', ') + ')' : '');
 }
 
 function formatoData_(d, iso) {
@@ -396,8 +406,26 @@ function richiediGare_(cal, sessione, da, a, offset) {
 }
 
 /* Il tipo di gara (Livello) si legge dalla pagina della singola gara; poche pagine per volta */
+// Legge dalle pagine delle singole gare il tipo ("Livello"), solo dove serve:
+//  - le gare finite da più di una settimana non vengono lette (non servono per i controlli);
+//  - se una pagina non contiene il livello, non si riprova per 30 giorni (prima si rileggeva ogni volta);
+//  - al massimo MAX_TIPI pagine per aggiornamento, il resto al giro successivo.
+// Restituisce { pagine: pagine lette, rimanenti: gare ancora da leggere }.
 function completaTipi_(gare) {
-  var daFare = gare.filter(function (g) { return !g.tipo && g.id; }).slice(0, FISG.MAX_TIPI);
+  var props = PropertiesService.getDocumentProperties();
+  var falliti = {};
+  try { falliti = JSON.parse(props.getProperty('tipiNonTrovati') || '{}'); } catch (e) { falliti = {}; }
+  var ora = Date.now(), trentaGiorni = 30 * 24 * 3600 * 1000, settimana = 7 * 24 * 3600 * 1000;
+
+  var candidate = gare.filter(function (g) {
+    if (g.tipo || !g.id) return false;
+    var fine = (g.dataFine || g.data);
+    if (fine && ora - fine.getTime() > settimana) return false;           // gara già conclusa
+    if (falliti[g.id] && ora - falliti[g.id] < trentaGiorni) return false; // già provata senza successo
+    return true;
+  });
+  var daFare = candidate.slice(0, FISG.MAX_TIPI);
+
   for (var i = 0; i < daFare.length; i += 20) {
     var gruppo = daFare.slice(i, i + 20);
     var risposte;
@@ -406,12 +434,18 @@ function completaTipi_(gare) {
         return { url: 'https://www.fisg.it/competition/?id=' + g.id, muteHttpExceptions: true,
                  followRedirects: true, headers: { 'User-Agent': FISG.UA } };
       }));
-    } catch (e) { return; }
+    } catch (e) { break; }
     risposte.forEach(function (r, k) {
-      if (r.getResponseCode() === 200) gruppo[k].tipo = tipoDaPagina_(r.getContentText());
+      if (r.getResponseCode() !== 200) return;
+      gruppo[k].tipo = tipoDaPagina_(r.getContentText());
+      if (!gruppo[k].tipo) falliti[gruppo[k].id] = ora;
     });
-    Utilities.sleep(300);
+    Utilities.sleep(200);
   }
+
+  Object.keys(falliti).forEach(function (id) { if (ora - falliti[id] > trentaGiorni) delete falliti[id]; });
+  props.setProperty('tipiNonTrovati', JSON.stringify(falliti));
+  return { pagine: daFare.length, rimanenti: candidate.length - daFare.length };
 }
 
 function tipoDaPagina_(html) {
