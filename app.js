@@ -111,6 +111,7 @@
       occupato(false, bottone);
       if (!r.ok) {
         stato.codice = '';
+        $('accesso').hidden = false;
         $('erroreAccesso').textContent = r.errore || 'Accesso non riuscito.';
         $('erroreAccesso').hidden = false;
         return;
@@ -120,6 +121,7 @@
       avvia();
     }).catch(function (e) {
       occupato(false, bottone);
+      $('accesso').hidden = false;
       $('erroreAccesso').textContent = e.message;
       $('erroreAccesso').hidden = false;
     });
@@ -882,6 +884,12 @@
 
   function collegaImpostazioni() {
     $('apriImpostazioni').addEventListener('click', apriImpostazioni);
+    $('salvaImpostazioni').addEventListener('click', function () {
+      salvaImpostazioni();
+      var d = $('impostazioni');
+      if (d.close) d.close(); else d.removeAttribute('open');
+      avviso('Modifiche salvate');
+    });
     Array.prototype.forEach.call(document.querySelectorAll('[data-mantieni]'), function (c) {
       c.addEventListener('change', function () { impostazioni.mantieni[c.dataset.mantieni] = c.checked; salvaImpostazioni(); });
     });
@@ -979,5 +987,10 @@
   collega();
   desktop.addEventListener('change', applicaLayout);
   var codiceSalvato = memo('codice');
-  if (codiceSalvato) entra(codiceSalvato);
+  if (codiceSalvato) {
+    // accesso automatico: niente lampo della schermata di login mentre si verifica il codice
+    $('accesso').hidden = true;
+    $('verifica').hidden = false;
+    entra(codiceSalvato).then(function () { $('verifica').hidden = true; });
+  }
 })();

@@ -266,3 +266,19 @@ dialog#modificaVoce::backdrop { background: rgba(0,0,0,.5); }
   /* i pulsanti di registrazione restano sempre visibili in fondo alla colonna */
   .azioni-registra { position: sticky; bottom: 0; background: var(--sfondo); padding: 6px 0 2px; flex: none; margin-top: auto; }
 }
+
+.verifica { text-align: center; margin-top: 8vh; }
+@media (min-width: 1100px) {
+  .esito { padding: 5px 10px; border-width: 1px; }
+  .esito-titolo { font-size: 1.15rem; line-height: 1.2; }
+  .esito-qualifica { font-size: .82rem; margin-bottom: 0; min-height: 0; }
+  .esito-motivo { font-size: .85rem; margin-top: 0; }
+  #tab-controllo > .scheda { row-gap: 6px; padding: 10px 12px; }
+  .banner { font-size: .9rem; padding: 4px 12px; }
+}
+@media (min-width: 1100px) {
+  #tab-controllo input[type=text], #tab-controllo select { min-height: 36px; padding: 4px 10px; }
+  #tab-controllo .segmenti button { min-height: 36px; }
+  .azioni-registra { padding: 4px 0 0; }
+  .azioni-registra .grande { min-height: 40px; }
+}
