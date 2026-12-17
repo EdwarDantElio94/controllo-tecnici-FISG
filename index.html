@@ -35,6 +35,12 @@
 
     <p id="verifica" class="nota verifica" hidden>Accesso in corso…</p>
 
+    <div id="codaBox" class="banner coda" role="status" hidden>
+      <span id="codaTesto"></span>
+      <button id="codaInvia" type="button">Invia ora</button>
+      <button id="codaSvuota" type="button">Elimina</button>
+    </div>
+
     <div id="bannerDati" class="banner" role="status" hidden></div>
 
     <div id="app" hidden>
@@ -128,8 +134,13 @@
               <option value="delega">Con delega</option>
             </select>
           </div>
+          <p id="avvisoChiusa" class="banner chiusa" hidden></p>
           <ul id="elencoRegistro" class="elenco"></ul>
-          <button id="eliminaSelezionate" class="secondario grande pericolo" disabled>Elimina le voci selezionate</button>
+          <div class="azioni-registro">
+            <button id="eliminaSelezionate" class="secondario grande pericolo" disabled>Elimina le voci selezionate</button>
+            <button id="esportaCsv" class="secondario grande" title="Scarica il registro in formato CSV (Excel)">CSV</button>
+            <button id="stampaPdf" class="secondario grande" title="Stampa o salva in PDF (A4)">PDF</button>
+          </div>
 
         </div>
       </section>
@@ -141,6 +152,8 @@
           <input id="emailDestinatario" type="email" autocomplete="email" inputmode="email" placeholder="nome@esempio.it">
           <p class="nota">L'indirizzo predefinito resta sempre in copia. Se lasci vuoto, la mail va solo a quello.</p>
           <button id="inviaMail" class="secondario grande">Invia il registro via mail</button>
+          <button id="chiudiGara" class="secondario grande pericolo">Chiudi gara e invia</button>
+          <p class="nota">"Chiudi gara e invia" manda il registro e lo rende di sola lettura, in modo definitivo.</p>
 
         </div>
         <div class="scheda">
@@ -151,6 +164,17 @@
             <input id="codiceAdminReset" type="password" autocomplete="off">
             <button id="azzeraRegistro" class="secondario grande pericolo">Azzera il registro di questa gara</button>
           </details>
+        </div>
+        <div class="scheda">
+          <h2>Storico delle operazioni</h2>
+          <p class="nota">Chi ha registrato, modificato, eliminato, chiuso o inviato, e quando. Serve il codice amministratore.</p>
+          <label for="codiceAdminStorico">Codice amministratore</label>
+          <input id="codiceAdminStorico" type="password" autocomplete="off">
+          <div class="riga coppia">
+            <button id="storicoGara" class="secondario">Questa gara</button>
+            <button id="storicoTutte" class="secondario">Tutte le gare</button>
+          </div>
+          <ul id="elencoStorico" class="elenco storico"></ul>
         </div>
         <div class="scheda">
           <h2>Aggiornamento manuale tecnici e gare</h2>
@@ -236,6 +260,8 @@
       </div>
     </form>
   </dialog>
+
+  <div id="areaStampa" aria-hidden="true"></div>
 
   <footer class="piede">
     Ogni informazione (elenco tecnici e gare) è stata ottenuta dal sito FISG:

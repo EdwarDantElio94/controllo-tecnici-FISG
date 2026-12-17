@@ -53,6 +53,14 @@ l'esito è 🟡 e la verifica spetta alla Federazione.
 - **Filtri** del registro per esito/delega e ricerca testuale; badge "già registrato" tra i suggerimenti del tecnico.
 - Avviso giallo se l'elenco tecnici/gare è aggiornato da più di 35 giorni.
 
+## Funzioni di gestione
+
+- **Coda offline**: senza connessione le registrazioni restano sul dispositivo e partono da sole al ritorno della linea (la pagina deve essere già aperta).
+- **Chiudi gara e invia**: manda la mail del registro e rende la gara di sola lettura, in modo definitivo (per riaprirla si cancella la riga nel foglio "Chiusure").
+- **Esporta**: CSV (Excel) e stampa/PDF A4 del registro.
+- **Storico**: foglio "Storico" e schermata per l'amministratore con chi ha fatto cosa e quando.
+- **Codici per rilevatore**: foglio "Rilevatori" (Nome, Codice, Attivo SI/NO) nel foglio Google; non vanno mai scritti in questo repository.
+
 ## Impostazioni del dispositivo
 
 Il pulsante **Impostazioni** (dopo l'accesso) permette di scegliere, per quel dispositivo: cosa resta compilato dopo una
