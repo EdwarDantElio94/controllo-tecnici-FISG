@@ -84,6 +84,7 @@ function gestisci_(req) {
     case 'registra':  return registraWeb_(ss, req);
     case 'registro':  return { ok: true, righe: registroGara_(ss, String(req.gara || '')) };
     case 'elimina':   return eliminaWeb_(ss, req);
+    case 'modifica':  return modificaWeb_(ss, req);
     case 'reset':     return resetWeb_(ss, req);
     case 'mail':      return mailWeb_(ss, req);
     case 'aggiorna':  return aggiornaWeb_(req);
@@ -110,7 +111,8 @@ function datiIniziali_(ss) {
 
 // Controlla e normalizza i campi ricevuti dal browser
 function parametri_(ss, req) {
-  var testo = function (x, max) { return String(x === null || x === undefined ? '' : x).trim().slice(0, max || 120); };
+  // Toglie i caratteri iniziali che il foglio interpreterebbe come formula (= + - @)
+  var testo = function (x, max) { return String(x === null || x === undefined ? '' : x).trim().replace(/^[=+\-@\s]+/, '').slice(0, max || 120); };
   var scelta = function (x, ammessi) { x = testo(x); return ammessi.indexOf(x) >= 0 ? x : ''; };
   var gara = testo(req.gara, 200);
   if (gara && !righe_(ss, FOGLIO.GARE).some(function (r) { return String(r[0]) === gara; })) gara = '';
@@ -121,6 +123,7 @@ function parametri_(ss, req) {
     fascia: scelta(req.fascia, FASCE),
     categoria: scelta(req.categoria, CATEGORIE),
     atleta: testo(req.atleta),
+    nota: testo(req.nota, 200),
     rilevatore: testo(req.rilevatore, 60),
     delega: req.delega === true
   };
@@ -137,17 +140,10 @@ function registraWeb_(ss, req) {
     if (!r.completo) return { ok: false, errore: 'Compila gara, tecnico, disciplina e fascia.' };
     var esito = inserisciRegistrazione_(ss, p, r);
     if (!esito.registrato) return { ok: true, registrato: false, quando: esito.quando, risultato: r };
-    return { ok: true, registrato: true, risultato: r };
+    return { ok: true, registrato: true, risultato: r, riga: esito.riga, chiave: esito.chiave };
   } finally {
     lock.releaseLock();
   }
-}
-
-// Identificativo di una riga del Registro: data e ora (millisecondi) + tecnico. Serve a non cancellare
-// per errore un'altra riga se nel frattempo le posizioni sono cambiate.
-function chiaveRiga_(r) {
-  var t = r[0] instanceof Date ? String(r[0].getTime()) : String(r[0]);
-  return t + '|' + normalizza_(r[4]);
 }
 
 function registroGara_(ss, gara) {
@@ -160,7 +156,7 @@ function registroGara_(ss, gara) {
       ora: r[0] instanceof Date ? Utilities.formatDate(r[0], 'Europe/Rome', 'dd/MM HH:mm') : String(r[0]),
       rilevatore: String(r[1]), tecnico: String(r[4]), disciplina: String(r[5]), fascia: String(r[6]),
       categoria: String(r[7]), atleta: String(r[8]), qualifica: String(r[9]), esito: String(r[10]),
-      motivo: String(r[11]), delega: String(r[12] || 'NO')
+      motivo: String(r[11]), delega: String(r[12] || 'NO'), nota: String(r[13] || '')
     });
   });
   return out;
@@ -185,6 +181,41 @@ function eliminaWeb_(ss, req) {
     });
     daEliminare.sort(function (a, b) { return b - a; }).forEach(function (n) { sh.deleteRow(n); });
     return { ok: true, eliminate: daEliminare.length, saltate: voci.length - daEliminare.length };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Modifica una voce del Registro (tecnico, disciplina, fascia, categoria, atleta, delega, nota) e ricalcola l'esito.
+// Si modifica solo se riga e chiave coincidono con quanto c'è nel foglio.
+function modificaWeb_(ss, req) {
+  var p = parametri_(ss, req);
+  var n = Number(req.riga);
+  if (!p.gara || !(n >= 2)) return { ok: false, errore: 'Voce non valida.' };
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { ok: false, errore: 'Sistema occupato, riprova.' };
+  try {
+    var righe = righe_(ss, FOGLIO.REGISTRO);
+    var attuale = righe[n - 2];
+    if (!attuale || String(attuale[2]) !== p.gara || chiaveRiga_(attuale) !== String(req.chiave)) {
+      return { ok: false, errore: 'La voce è cambiata nel frattempo: aggiorna l\'elenco e riprova.' };
+    }
+    var r = valutaRichiesta_(ss, p);
+    if (!r.completo) return { ok: false, errore: 'Compila tecnico, disciplina e (se serve) fascia.' };
+
+    var nuova = chiaveVoce_(p.gara, p.tecnico, p.disciplina, p.fascia, p.categoria, p.atleta);
+    var doppione = righe.some(function (x, i) {
+      return i !== n - 2 && chiaveVoce_(x[2], x[4], x[5], x[6], x[7], x[8]) === nuova;
+    });
+    if (doppione) return { ok: false, errore: 'Esiste già una voce uguale (stesso tecnico, disciplina, fascia, categoria e atleta).' };
+
+    var sh = ss.getSheetByName(FOGLIO.REGISTRO);
+    assicuraColonnaNota_(sh);
+    // colonne D..N: tipo, tecnico, disciplina, fascia, categoria, atleta, qualifica, esito, motivo, delega, nota
+    sh.getRange(n, 4, 1, 11).setValues([[r.tipo, p.tecnico, p.disciplina, p.fascia, p.categoria, p.atleta,
+      r.qualifica, ETICHETTE_ESITO[r.esito] || '', r.motivo, p.delega ? 'SI' : 'NO', p.nota]]);
+    return { ok: true, risultato: r, chiave: chiaveRiga_(sh.getRange(n, 1, 1, 14).getValues()[0]) };
   } finally {
     lock.releaseLock();
   }

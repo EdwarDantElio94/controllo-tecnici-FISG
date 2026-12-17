@@ -33,6 +33,8 @@
       </form>
     </section>
 
+    <div id="bannerDati" class="banner" role="status" hidden></div>
+
     <div id="app" hidden>
       <section class="scheda gara-bar">
         <label for="gara">Gara</label>
@@ -60,6 +62,7 @@
                      placeholder="Scrivi cognome o nome" role="combobox" aria-expanded="false" aria-controls="suggerimenti">
               <ul id="suggerimenti" role="listbox" hidden></ul>
             </div>
+            <p id="notaTecnico" class="nota gia-registrato" hidden></p>
           </div>
 
           <div class="campo c-disciplina">
@@ -82,6 +85,11 @@
             <input id="atleta" type="text" maxlength="120" autocomplete="off" placeholder="Nome e cognome">
           </div>
 
+          <div class="campo c-nota">
+            <label for="nota">Nota (facoltativa)</label>
+            <input id="nota" type="text" maxlength="200" autocomplete="off" placeholder="Es. delega mostrata, tesserino non con sé…">
+          </div>
+
           <div class="campo c-delega">
             <label class="interruttore">
               <input id="delega" type="checkbox">
@@ -96,7 +104,10 @@
           <div id="esitoMotivo" class="esito-motivo"></div>
         </div>
 
-        <button id="registra" class="primario grande" disabled>Registra</button>
+        <div class="azioni-registra">
+          <button id="registra" class="primario grande" disabled>Registra</button>
+          <button id="registraAltro" class="secondario grande" disabled title="Registra e lascia compilato il tecnico per un altro atleta">+ altro atleta</button>
+        </div>
       </section>
 
       <section id="tab-registro" role="tabpanel" hidden>
@@ -104,6 +115,16 @@
           <div class="riga">
             <h2 id="titoloRegistro">Registrazioni</h2>
             <button id="aggiornaRegistro" class="secondario">Aggiorna</button>
+          </div>
+          <div class="filtri-registro">
+            <input id="cercaRegistro" type="search" placeholder="Cerca tecnico, atleta, nota…" aria-label="Cerca nel registro">
+            <select id="filtroEsito" aria-label="Filtra per esito">
+              <option value="">Tutti gli esiti</option>
+              <option value="VALIDO">🟢 Validi</option>
+              <option value="VERIFICARE">🟡 Da verificare</option>
+              <option value="NON VALIDO">🔴 Non validi</option>
+              <option value="delega">Con delega</option>
+            </select>
           </div>
           <ul id="elencoRegistro" class="elenco"></ul>
           <button id="eliminaSelezionate" class="secondario grande pericolo" disabled>Elimina le voci selezionate</button>
@@ -158,6 +179,7 @@
         <label class="spunta"><input type="checkbox" data-mantieni="categoria"> Categoria</label>
         <label class="spunta"><input type="checkbox" data-mantieni="atleta"> Atleta</label>
         <label class="spunta"><input type="checkbox" data-mantieni="delega"> Delega</label>
+        <label class="spunta"><input type="checkbox" data-mantieni="nota"> Nota</label>
       </fieldset>
 
       <fieldset>
@@ -185,6 +207,33 @@
     </form>
   </dialog>
 
+  <dialog id="modificaVoce" aria-labelledby="titoloModifica">
+    <form id="formModifica" class="impostazioni-corpo">
+      <h2 id="titoloModifica">Modifica la registrazione</h2>
+      <label for="mTecnico">Tecnico</label>
+      <input id="mTecnico" type="text" list="elencoTecniciM" maxlength="120" autocomplete="off" required>
+      <datalist id="elencoTecniciM"></datalist>
+      <label for="mDisciplina">Disciplina</label>
+      <select id="mDisciplina"></select>
+      <div id="mBloccoFascia">
+        <label for="mFascia">Fascia</label>
+        <select id="mFascia"></select>
+      </div>
+      <label for="mCategoria">Categoria (facoltativa)</label>
+      <select id="mCategoria"></select>
+      <label for="mAtleta">Atleta (facoltativo)</label>
+      <input id="mAtleta" type="text" maxlength="120" autocomplete="off">
+      <label for="mNota">Nota (facoltativa)</label>
+      <input id="mNota" type="text" maxlength="200" autocomplete="off">
+      <label class="spunta"><input id="mDelega" type="checkbox"> Delega (autocertificazione del tecnico)</label>
+      <p id="mErrore" class="errore" role="alert" hidden></p>
+      <div class="riga coppia">
+        <button type="button" id="mAnnulla" class="secondario">Annulla</button>
+        <button type="submit" id="mSalva" class="primario">Salva</button>
+      </div>
+    </form>
+  </dialog>
+
   <footer class="piede">
     Ogni informazione (elenco tecnici e gare) è stata ottenuta dal sito FISG:
     <a href="https://www.fisg.it/tecnici-udg/?function=t" target="_blank" rel="noopener">albo tecnici</a> ·
@@ -192,7 +241,7 @@
     <a href="https://www.fisg.it/" target="_blank" rel="noopener">www.fisg.it</a>
   </footer>
 
-  <div id="avviso" class="avviso" role="status" aria-live="polite" hidden></div>
+  <div id="avviso" class="avviso" role="status" aria-live="polite" hidden><span id="avvisoTesto"></span><button id="avvisoAzione" type="button" hidden></button></div>
   <script src="config.js"></script>
   <script src="app.js"></script>
 </body>

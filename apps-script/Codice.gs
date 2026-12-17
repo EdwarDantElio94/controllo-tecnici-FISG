@@ -41,7 +41,7 @@ var CELLA = {
 
 var INTESTAZIONE_REGOLE = ['Disciplina', 'Tipo gara', 'Fascia', 'Categoria', 'Livello minimo', 'Livello minimo con delega'];
 var INTESTAZIONE_REGISTRO = ['Data e ora', 'Rilevatore', 'Gara', 'Tipo', 'Tecnico', 'Disciplina', 'Fascia',
-  'Categoria', 'Atleta', 'Qualifica', 'Esito', 'Motivo', 'Delega (autocertificata)'];
+  'Categoria', 'Atleta', 'Qualifica', 'Esito', 'Motivo', 'Delega (autocertificata)', 'Nota'];
 var EMAIL_REGISTRO = ''; // di norma si imposta dal menu FISG > Configura web-app (non scrivere indirizzi qui se il codice è pubblico)
 
 /* ---------- CONFIGURAZIONE ---------- */
@@ -98,6 +98,7 @@ function applicaNuoveRegole() {
   if (reg && String(reg.getRange(1, 13).getValue()) !== INTESTAZIONE_REGISTRO[12]) {
     reg.getRange(1, 13).setValue(INTESTAZIONE_REGISTRO[12]).setFontWeight('bold');
   }
+  if (reg) assicuraColonnaNota_(reg);
 
   creaControllo_(ss);
   ss.toast('Regole e scheda Controllo aggiornate.');
@@ -361,7 +362,9 @@ function normalizza_(s) {
 function righe_(ss, nomeFoglio) {
   var sh = ss.getSheetByName(nomeFoglio);
   if (!sh || sh.getLastRow() < 2) return [];
-  return sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues();
+  // Il registro ha sempre almeno 14 colonne (l'ultima è la Nota)
+  var colonne = nomeFoglio === FOGLIO.REGISTRO ? Math.max(14, sh.getLastColumn()) : sh.getLastColumn();
+  return sh.getRange(2, 1, sh.getLastRow() - 1, colonne).getValues();
 }
 
 function cercaTecnico_(ss, nome) {
@@ -447,25 +450,47 @@ function aggiornaElencoTecnici_(ss) {
 
 /* ---------- REGISTRO ---------- */
 
+// Identificativo di una riga del Registro: data e ora (millisecondi) + tecnico. Serve a non modificare o cancellare
+// per errore un'altra riga se nel frattempo le posizioni sono cambiate.
+function chiaveRiga_(r) {
+  var t = r[0] instanceof Date ? String(r[0].getTime()) : String(r[0]);
+  return t + '|' + normalizza_(r[4]);
+}
+
+// Chiave per riconoscere i doppioni: stessa gara, tecnico, disciplina, fascia, categoria e atleta
+function chiaveVoce_(gara, tecnico, disciplina, fascia, categoria, atleta) {
+  return [gara, tecnico, disciplina, fascia, categoria, atleta].map(function (x) {
+    return normalizza_(String(x === null || x === undefined ? '' : x));
+  }).join('|');
+}
+
+// Le colonne del Registro sono 14: l'ultima, "Nota", è stata aggiunta dopo; se manca l'intestazione la scrive
+function assicuraColonnaNota_(sh) {
+  if (String(sh.getRange(1, 14).getValue()) !== 'Nota') sh.getRange(1, 14).setValue('Nota').setFontWeight('bold');
+}
+
 // Aggiunge una riga al Registro, salvo doppioni (stessa gara, tecnico, disciplina, fascia, categoria e atleta).
-// d: { rilevatore, gara, tecnico, disciplina, fascia, categoria, atleta, delega }; r: risultato di valutaRichiesta_.
-// Restituisce { registrato: true } oppure { registrato: false, quando } se già presente.
+// d: { rilevatore, gara, tecnico, disciplina, fascia, categoria, atleta, delega, nota }; r: risultato di valutaRichiesta_.
+// Restituisce { registrato: true, riga, chiave } oppure { registrato: false, quando } se già presente.
 function inserisciRegistrazione_(ss, d, r) {
   var t = function (x) { return String(x === null || x === undefined ? '' : x); };
-  var chiave = function (a) { return a.map(function (x) { return normalizza_(t(x)); }).join('|'); };
-  var nuova = chiave([d.gara, d.tecnico, d.disciplina, d.fascia, d.categoria, d.atleta]);
+  var nuova = chiaveVoce_(d.gara, d.tecnico, d.disciplina, d.fascia, d.categoria, d.atleta);
   var doppione = righe_(ss, FOGLIO.REGISTRO).filter(function (x) {
-    return chiave([x[2], x[4], x[5], x[6], x[7], x[8]]) === nuova;
+    return chiaveVoce_(x[2], x[4], x[5], x[6], x[7], x[8]) === nuova;
   })[0];
   if (doppione) {
     var quando = doppione[0] instanceof Date ? Utilities.formatDate(doppione[0], 'Europe/Rome', 'dd/MM/yyyy HH:mm') : t(doppione[0]);
     return { registrato: false, quando: quando };
   }
-  ss.getSheetByName(FOGLIO.REGISTRO).appendRow([
+  var sh = ss.getSheetByName(FOGLIO.REGISTRO);
+  assicuraColonnaNota_(sh);
+  sh.appendRow([
     new Date(), t(d.rilevatore), t(d.gara), r.tipo, t(d.tecnico), t(d.disciplina), t(d.fascia), t(d.categoria),
-    t(d.atleta), r.qualifica, ETICHETTE_ESITO[r.esito] || '', r.motivo, d.delega === true ? 'SI' : 'NO'
+    t(d.atleta), r.qualifica, ETICHETTE_ESITO[r.esito] || '', r.motivo, d.delega === true ? 'SI' : 'NO', t(d.nota)
   ]);
-  return { registrato: true };
+  // La chiave si ricava rileggendo la riga dal foglio, così coincide con quella usata poi per annullare o modificare
+  var riga = sh.getLastRow();
+  return { registrato: true, riga: riga, chiave: chiaveRiga_(sh.getRange(riga, 1, 1, 14).getValues()[0]) };
 }
 
 function registra_(ss, sh) {
@@ -524,10 +549,10 @@ function inviaMailGara_(ss, gara, destinatarioScelto) {
     return String(x === null || x === undefined ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   };
 
-  var intest = ['Data e ora', 'Rilevatore', 'Tecnico', 'Disciplina', 'Fascia', 'Categoria', 'Atleta', 'Qualifica', 'Esito', 'Motivo', 'Delega'];
+  var intest = ['Data e ora', 'Rilevatore', 'Tecnico', 'Disciplina', 'Fascia', 'Categoria', 'Atleta', 'Qualifica', 'Esito', 'Motivo', 'Delega', 'Nota'];
   var celle = function (r) {
     var quando = r[0] instanceof Date ? Utilities.formatDate(r[0], 'Europe/Rome', 'dd/MM/yyyy HH:mm') : r[0];
-    return [quando, r[1], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12] || 'NO'];
+    return [quando, r[1], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12] || 'NO', r[13] || ''];
   };
   var stile = 'border:1px solid #999;padding:4px 8px;font-size:13px;';
   var html = '<h3>Registro tecnici - ' + esc(gara) + '</h3>' +

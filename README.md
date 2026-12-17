@@ -45,6 +45,14 @@ l'esito è 🟡 e la verifica spetta alla Federazione.
 2. Su GitHub: **Settings → Pages → Source: Deploy from a branch → `main` / root**.
 3. L'indirizzo sarà `https://<utente>.github.io/controllo-tecnici-FISG/`.
 
+## Funzioni del registro
+
+- **Annulla**: dopo "Registra" compare per 10 secondi il pulsante Annulla (la voce viene eliminata e il modulo ricompilato).
+- **+ altro atleta**: registra e lascia compilato il tecnico per un altro atleta.
+- **Modifica** di una voce del registro e **Nota** libera (max 200 caratteri, compare anche nella mail).
+- **Filtri** del registro per esito/delega e ricerca testuale; badge "già registrato" tra i suggerimenti del tecnico.
+- Avviso giallo se l'elenco tecnici/gare è aggiornato da più di 35 giorni.
+
 ## Impostazioni del dispositivo
 
 Il pulsante **Impostazioni** (dopo l'accesso) permette di scegliere, per quel dispositivo: cosa resta compilato dopo una

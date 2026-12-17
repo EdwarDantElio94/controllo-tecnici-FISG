@@ -5,7 +5,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var stato = {
     codice: '', dati: null, gara: '', tecnico: '', disciplina: '', fascia: '', categoria: '',
-    atleta: '', delega: false, risultato: null, nrControllo: 0, timer: null, occupato: false
+    atleta: '', nota: '', delega: false, registro: [], ultima: null, risultato: null, nrControllo: 0, nrRegistro: 0, timer: null, occupato: false
   };
 
   /* ---------- utilità ---------- */
@@ -13,7 +13,7 @@
   /* ---------- impostazioni del dispositivo ---------- */
 
   var PREDEFINITE = {
-    mantieni: { disciplina: true, fascia: true, categoria: true, atleta: false, delega: false },
+    mantieni: { disciplina: true, fascia: true, categoria: true, atleta: false, delega: false, nota: false },
     testo: 'normale',
     nascondiGiorni: 30,   // 0 = mostra tutte le gare
     tipi: null            // null = tutti i tipi; altrimenti elenco dei tipi mostrati ('' = tipo non noto)
@@ -54,13 +54,22 @@
     return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
   }
 
-  function avviso(testo, ms) {
-    var el = $('avviso');
-    el.textContent = testo;
+  function avviso(testo, ms, etichetta, azione) {
+    var el = $('avviso'), b = $('avvisoAzione');
+    $('avvisoTesto').textContent = testo;
+    b.hidden = !azione;
+    b.onclick = null;
+    if (azione) {
+      b.textContent = etichetta;
+      b.onclick = function () { el.hidden = true; clearTimeout(avviso.t); azione(); };
+    }
     el.hidden = false;
     clearTimeout(avviso.t);
     avviso.t = setTimeout(function () { el.hidden = true; }, ms || 4000);
   }
+
+  // chiave per confrontare i nomi indipendentemente da ordine, maiuscole e accenti
+  function chiaveNome(s) { return normalizza(s).split(' ').sort().join(' '); }
 
   function formatoData(iso) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
@@ -121,6 +130,9 @@
     stato.codice = '';
     stato.dati = null;
     $('app').hidden = true;
+    $('bannerDati').hidden = true;
+    stato.registro = [];
+    stato.ultima = null;
     $('esci').hidden = true;
     $('apriImpostazioni').hidden = true;
     $('accesso').hidden = false;
@@ -146,9 +158,11 @@
     aggiornaSegmenti('disciplina');
     aggiornaSegmenti('fascia');
     mostraUltimoAggiornamento();
+    mostraBanner();
     aggiornaFascia();
     mostraEsito(null);
     applicaLayout();
+    caricaRegistro();
   }
 
   function gareOrdinate() {
@@ -299,6 +313,13 @@
       var li = document.createElement('li');
       li.setAttribute('role', 'option');
       li.textContent = n;
+      var gia = giaRegistrato(n);
+      if (gia) {
+        var bd = document.createElement('span');
+        bd.className = 'badge';
+        bd.textContent = 'già registrato' + (gia > 1 ? ' (' + gia + ')' : '');
+        li.appendChild(bd);
+      }
       li.addEventListener('mousedown', function (ev) { ev.preventDefault(); scegliTecnico(n); });
       li.addEventListener('touchstart', function () { li.dataset.tocco = '1'; }, { passive: true });
       li.addEventListener('touchend', function (ev) { if (li.dataset.tocco) { ev.preventDefault(); scegliTecnico(n); } });
@@ -306,6 +327,20 @@
     });
     lista.hidden = false;
     $('tecnico').setAttribute('aria-expanded', 'true');
+  }
+
+  // quante volte il tecnico compare già nel registro della gara selezionata
+  function giaRegistrato(nome) {
+    var k = chiaveNome(nome);
+    if (!k) return 0;
+    return stato.registro.filter(function (x) { return chiaveNome(x.tecnico) === k; }).length;
+  }
+
+  function mostraNotaTecnico() {
+    var n = giaRegistrato(stato.tecnico);
+    var el = $('notaTecnico');
+    el.hidden = !n;
+    el.textContent = n ? '⚠ Già registrato in questa gara' + (n > 1 ? ' (' + n + ' volte)' : '') + ': controlla di non duplicare.' : '';
   }
 
   function chiudiSuggerimenti() {
@@ -316,6 +351,7 @@
   function scegliTecnico(nome) {
     $('tecnico').value = nome;
     stato.tecnico = nome;
+    mostraNotaTecnico();
     chiudiSuggerimenti();
     pianificaControllo(0);
   }
@@ -325,7 +361,7 @@
   function pianificaControllo(ritardo) {
     clearTimeout(stato.timer);
     stato.risultato = null;
-    $('registra').disabled = true;
+    abilitaRegistra(false);
     if (!stato.tecnico.trim()) { mostraEsito(null); return; }
     $('esito').classList.add('caricamento');
     stato.timer = setTimeout(controlla, ritardo === undefined ? 400 : ritardo);
@@ -353,6 +389,11 @@
     });
   }
 
+  function abilitaRegistra(si) {
+    $('registra').disabled = !si;
+    $('registraAltro').disabled = !si;
+  }
+
   var CLASSI = { 'VALIDO': 'valido', 'VERIFICARE': 'verificare', 'NON VALIDO': 'nonvalido' };
   var ETICHETTE = { 'VALIDO': '🟢 VALIDO', 'VERIFICARE': '🟡 VERIFICARE', 'NON VALIDO': '🔴 NON VALIDO' };
 
@@ -364,7 +405,7 @@
       $('esitoQualifica').textContent = '';
       $('esitoTitolo').textContent = 'Errore';
       $('esitoMotivo').textContent = errore;
-      $('registra').disabled = true;
+      abilitaRegistra(false);
       return;
     }
     if (!r) {
@@ -372,7 +413,7 @@
       $('esitoQualifica').textContent = '';
       $('esitoTitolo').textContent = "Compila i campi per vedere l'esito";
       $('esitoMotivo').textContent = '';
-      $('registra').disabled = true;
+      abilitaRegistra(false);
       return;
     }
     $('esitoQualifica').textContent = r.qualifica || '';
@@ -380,13 +421,13 @@
       box.classList.add('vuoto');
       $('esitoTitolo').textContent = senzaFascia() ? 'Scegli la disciplina' : 'Scegli disciplina e fascia';
       $('esitoMotivo').textContent = '';
-      $('registra').disabled = true;
+      abilitaRegistra(false);
       return;
     }
     box.classList.add(CLASSI[r.esito] || 'vuoto');
     $('esitoTitolo').textContent = ETICHETTE[r.esito] || r.esito;
     $('esitoMotivo').textContent = r.motivo;
-    $('registra').disabled = false;
+    abilitaRegistra(true);
   }
 
   /* ---------- registrazione ---------- */
@@ -395,42 +436,82 @@
   function azzeraCampiDopoRegistrazione() {
     var m = impostazioni.mantieni;
     if (!m.atleta) { $('atleta').value = ''; stato.atleta = ''; }
+    if (!m.nota) { $('nota').value = ''; stato.nota = ''; }
     if (!m.delega) { $('delega').checked = false; stato.delega = false; }
     if (!m.categoria) { $('categoria').value = ''; stato.categoria = ''; }
     if (!m.disciplina) { stato.disciplina = ''; memo('disciplina', null); aggiornaSegmenti('disciplina'); }
     if (!m.fascia) { stato.fascia = ''; memo('fascia', null); aggiornaSegmenti('fascia'); }
   }
 
-  function registra() {
+  // Rimette nel modulo i dati di una registrazione (usato da "Annulla")
+  function ripristinaModulo(p) {
+    stato.tecnico = p.tecnico; $('tecnico').value = p.tecnico;
+    stato.disciplina = p.disciplina; memo('disciplina', p.disciplina); aggiornaSegmenti('disciplina');
+    stato.fascia = p.fascia; if (p.fascia) memo('fascia', p.fascia); aggiornaSegmenti('fascia');
+    stato.categoria = p.categoria; $('categoria').value = p.categoria;
+    stato.atleta = p.atleta; $('atleta').value = p.atleta;
+    stato.nota = p.nota; $('nota').value = p.nota;
+    stato.delega = !!p.delega; $('delega').checked = !!p.delega;
+    mostraNotaTecnico();
+    pianificaControllo(0);
+  }
+
+  function annullaUltima(u) {
+    api('elimina', { gara: u.gara, voci: [{ riga: u.riga, chiave: u.chiave }] }).then(function (r) {
+      if (!r.ok || !r.eliminate) {
+        avviso('Non è stato possibile annullare (il registro è cambiato): controlla l\'elenco.', 6000);
+      } else {
+        if (stato.ultima === u) stato.ultima = null;
+        if (u.gara === stato.gara) ripristinaModulo(u.p);
+        avviso('Registrazione annullata.');
+      }
+      caricaRegistro();
+    }).catch(function (e) { avviso(e.message, 6000); });
+  }
+
+  function registra(altro) {
     var rilevatore = $('rilevatore').value.trim();
     if (!rilevatore) { avviso('Indica il nome del rilevatore.'); $('rilevatore').focus(); return; }
     memo('rilevatore', rilevatore);
-    var bottone = $('registra');
+    var bottone = altro ? $('registraAltro') : $('registra');
+    var testoPrima = bottone.textContent;
     occupato(true, bottone, 'Registro…');
+    $('registra').disabled = true; $('registraAltro').disabled = true;
     var p = parametriControllo();
     p.atleta = $('atleta').value.trim();
+    p.nota = $('nota').value.trim();
     p.rilevatore = rilevatore;
-    api('registra', p).then(function (r) {
+    function fine() {
       occupato(false, bottone);
-      if (!r.ok) { avviso(r.errore || 'Registrazione non riuscita.', 6000); bottone.disabled = !stato.risultato; return; }
+      bottone.textContent = testoPrima;
+      abilitaRegistra(!!stato.risultato);
+    }
+    api('registra', p).then(function (r) {
+      fine();
+      if (!r.ok) { avviso(r.errore || 'Registrazione non riuscita.', 6000); return; }
       if (!r.registrato) {
         avviso('Già registrato il ' + r.quando + ' (stessa gara, tecnico e atleta): non aggiunto.', 7000);
-        bottone.disabled = !stato.risultato;
         return;
       }
-      avviso('Registrato: ' + p.tecnico);
-      $('tecnico').value = '';
-      stato.tecnico = '';
-      azzeraCampiDopoRegistrazione();
-      stato.risultato = null;
-      mostraEsito(null);
-      $('tecnico').focus();
-      if (!$('tab-registro').hidden) caricaRegistro();
-    }).catch(function (e) {
-      occupato(false, bottone);
-      bottone.disabled = !stato.risultato;
-      avviso(e.message, 6000);
-    });
+      var u = { gara: p.gara, riga: r.riga, chiave: r.chiave, p: p };
+      stato.ultima = u;
+      avviso('Registrato: ' + p.tecnico, 10000, 'Annulla', function () { annullaUltima(u); });
+      if (altro) {
+        // il tecnico resta: si cambia solo l'atleta (e la nota, se non va mantenuta)
+        $('atleta').value = ''; stato.atleta = '';
+        if (!impostazioni.mantieni.nota) { $('nota').value = ''; stato.nota = ''; }
+        $('atleta').focus();
+      } else {
+        $('tecnico').value = '';
+        stato.tecnico = '';
+        azzeraCampiDopoRegistrazione();
+        stato.risultato = null;
+        mostraEsito(null);
+        $('tecnico').focus();
+      }
+      mostraNotaTecnico();
+      caricaRegistro();
+    }).catch(function (e) { fine(); avviso(e.message, 6000); });
   }
 
   /* ---------- registro ---------- */
@@ -442,46 +523,173 @@
     b.textContent = n ? 'Elimina le voci selezionate (' + n + ')' : 'Elimina le voci selezionate';
   }
 
-  function caricaRegistro() {
+  function classeEsito(x) { return x.esito.indexOf('🟢') === 0 ? 'valido' : x.esito.indexOf('🟡') === 0 ? 'verificare' : 'nonvalido'; }
+
+  function passaFiltri(x) {
+    var f = $('filtroEsito').value;
+    if (f === 'delega') { if (x.delega !== 'SI') return false; }
+    else if (f) {
+      var c = f === 'VALIDO' ? 'valido' : f === 'VERIFICARE' ? 'verificare' : 'nonvalido';
+      if (classeEsito(x) !== c) return false;
+    }
+    var q = normalizza($('cercaRegistro').value);
+    if (!q) return true;
+    var pagliaio = normalizza([x.tecnico, x.atleta, x.nota, x.rilevatore, x.disciplina, x.fascia, x.categoria].join(' '));
+    return q.split(' ').every(function (parola) { return pagliaio.indexOf(parola) >= 0; });
+  }
+
+  function mostraRegistro() {
     aggiornaSelezione();
     var elenco = $('elencoRegistro');
-    $('titoloRegistro').textContent = 'Registrazioni - ' + (stato.gara || '');
     elenco.textContent = '';
-    var vuoto = document.createElement('li');
-    vuoto.textContent = 'Caricamento…';
-    elenco.appendChild(vuoto);
-    api('registro', { gara: stato.gara }).then(function (r) {
-      elenco.textContent = '';
-      if (!r.ok) { vuoto.textContent = r.errore || 'Errore'; elenco.appendChild(vuoto); return; }
-      if (!r.righe.length) { vuoto.textContent = 'Nessun tecnico registrato per questa gara.'; elenco.appendChild(vuoto); return; }
-      $('titoloRegistro').textContent = 'Registrazioni (' + r.righe.length + ') - ' + stato.gara;
-      r.righe.slice().reverse().forEach(function (x) {
-        var li = document.createElement('li');
-        li.className = 'con-selezione ' + (x.esito.indexOf('🟢') === 0 ? 'valido' : x.esito.indexOf('🟡') === 0 ? 'verificare' : 'nonvalido');
-        var spunta = document.createElement('input');
-        spunta.type = 'checkbox';
-        spunta.dataset.riga = x.riga;
-        spunta.dataset.chiave = x.chiave;
-        spunta.setAttribute('aria-label', 'Seleziona ' + x.tecnico);
-        spunta.addEventListener('change', aggiornaSelezione);
-        var testo = document.createElement('div');
-        testo.className = 'testo';
-        var nome = document.createElement('div');
-        nome.className = 'nome';
-        nome.textContent = x.esito.split(' ')[0] + ' ' + x.tecnico;
-        var d1 = document.createElement('div');
-        d1.className = 'dettaglio';
-        d1.textContent = [x.disciplina, x.fascia, x.categoria, x.atleta ? 'atleta: ' + x.atleta : '',
-          x.delega === 'SI' ? 'con delega' : ''].filter(Boolean).join(' · ');
-        var d2 = document.createElement('div');
-        d2.className = 'dettaglio';
-        d2.textContent = x.qualifica + ' — ' + x.ora + ' (' + x.rilevatore + ')';
-        testo.appendChild(nome); testo.appendChild(d1); testo.appendChild(d2);
-        li.appendChild(spunta); li.appendChild(testo);
-        elenco.appendChild(li);
-      });
-      aggiornaSelezione();
-    }).catch(function (e) { elenco.textContent = ''; vuoto.textContent = e.message; elenco.appendChild(vuoto); });
+    var tutte = stato.registro;
+    var righe = tutte.filter(passaFiltri);
+    $('titoloRegistro').textContent = 'Registrazioni' +
+      (tutte.length ? ' (' + (righe.length === tutte.length ? tutte.length : righe.length + ' di ' + tutte.length) + ')' : '') +
+      ' - ' + (stato.gara || '');
+    if (!righe.length) {
+      var vuoto = document.createElement('li');
+      vuoto.textContent = tutte.length ? 'Nessuna voce corrisponde ai filtri.' : 'Nessun tecnico registrato per questa gara.';
+      elenco.appendChild(vuoto);
+      return;
+    }
+    righe.slice().reverse().forEach(function (x) {
+      var li = document.createElement('li');
+      li.className = 'con-selezione ' + classeEsito(x);
+      var spunta = document.createElement('input');
+      spunta.type = 'checkbox';
+      spunta.dataset.riga = x.riga;
+      spunta.dataset.chiave = x.chiave;
+      spunta.setAttribute('aria-label', 'Seleziona ' + x.tecnico);
+      spunta.addEventListener('change', aggiornaSelezione);
+      var testo = document.createElement('div');
+      testo.className = 'testo';
+      var nome = document.createElement('div');
+      nome.className = 'nome';
+      nome.textContent = x.esito.split(' ')[0] + ' ' + x.tecnico;
+      var d1 = document.createElement('div');
+      d1.className = 'dettaglio';
+      d1.textContent = [x.disciplina, x.fascia, x.categoria, x.atleta ? 'atleta: ' + x.atleta : '',
+        x.delega === 'SI' ? 'con delega' : ''].filter(Boolean).join(' · ');
+      var d2 = document.createElement('div');
+      d2.className = 'dettaglio';
+      d2.textContent = x.qualifica + ' — ' + x.ora + ' (' + x.rilevatore + ')';
+      testo.appendChild(nome); testo.appendChild(d1); testo.appendChild(d2);
+      if (x.nota) {
+        var d3 = document.createElement('div');
+        d3.className = 'nota-voce';
+        d3.textContent = '📝 ' + x.nota;
+        testo.appendChild(d3);
+      }
+      var mod = document.createElement('button');
+      mod.type = 'button';
+      mod.className = 'modifica';
+      mod.textContent = 'Modifica';
+      mod.setAttribute('aria-label', 'Modifica la registrazione di ' + x.tecnico);
+      mod.addEventListener('click', function () { apriModifica(x); });
+      li.appendChild(spunta); li.appendChild(testo); li.appendChild(mod);
+      elenco.appendChild(li);
+    });
+  }
+
+  // Scarica il registro della gara (sempre, anche con la scheda nascosta: serve per i badge "già registrato")
+  function caricaRegistro() {
+    var gara = stato.gara;
+    var n = ++stato.nrRegistro;
+    $('titoloRegistro').textContent = 'Registrazioni - ' + (gara || '');
+    if (!gara) { stato.registro = []; mostraRegistro(); return Promise.resolve(); }
+    return api('registro', { gara: gara }).then(function (r) {
+      if (n !== stato.nrRegistro) return;
+      if (!r.ok) { avviso(r.errore || 'Registro non leggibile.', 5000); return; }
+      stato.registro = r.righe || [];
+      mostraRegistro();
+      mostraNotaTecnico();
+    }).catch(function (e) { if (n === stato.nrRegistro) avviso(e.message, 5000); });
+  }
+
+  /* ---------- modifica di una voce ---------- */
+
+  var voceInModifica = null;
+
+  function riempiSelect(sel, valori, vuoto) {
+    sel.textContent = '';
+    (vuoto !== undefined ? [''].concat(valori) : valori).forEach(function (v) {
+      var o = document.createElement('option');
+      o.value = v;
+      o.textContent = v || vuoto;
+      sel.appendChild(o);
+    });
+  }
+
+  function apriModifica(x) {
+    voceInModifica = x;
+    riempiSelect($('mDisciplina'), stato.dati.discipline);
+    riempiSelect($('mFascia'), stato.dati.fasce, '— nessuna —');
+    riempiSelect($('mCategoria'), stato.dati.categorie, '— nessuna —');
+    var dl = $('elencoTecniciM');
+    if (!dl.children.length) stato.dati.tecnici.forEach(function (t) {
+      var o = document.createElement('option'); o.value = t; dl.appendChild(o);
+    });
+    $('mTecnico').value = x.tecnico;
+    $('mDisciplina').value = x.disciplina;
+    $('mFascia').value = x.fascia || '';
+    $('mCategoria').value = x.categoria || '';
+    $('mAtleta').value = x.atleta || '';
+    $('mNota').value = x.nota || '';
+    $('mDelega').checked = x.delega === 'SI';
+    $('mBloccoFascia').hidden = senzaFascia();
+    $('mErrore').hidden = true;
+    var d = $('modificaVoce');
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  }
+
+  function chiudiModifica() {
+    var d = $('modificaVoce');
+    if (d.close) d.close(); else d.removeAttribute('open');
+    voceInModifica = null;
+  }
+
+  function salvaModifica(ev) {
+    ev.preventDefault();
+    var x = voceInModifica;
+    if (!x) return;
+    var bottone = $('mSalva');
+    occupato(true, bottone, 'Salvo…');
+    api('modifica', {
+      gara: stato.gara, riga: x.riga, chiave: x.chiave,
+      tecnico: $('mTecnico').value.trim(), disciplina: $('mDisciplina').value,
+      fascia: senzaFascia() ? '' : $('mFascia').value, categoria: $('mCategoria').value,
+      atleta: $('mAtleta').value.trim(), nota: $('mNota').value.trim(), delega: $('mDelega').checked
+    }).then(function (r) {
+      occupato(false, bottone);
+      if (!r.ok) { $('mErrore').textContent = r.errore || 'Modifica non riuscita.'; $('mErrore').hidden = false; return; }
+      chiudiModifica();
+      avviso('Registrazione modificata.');
+      caricaRegistro();
+    }).catch(function (e) { occupato(false, bottone); $('mErrore').textContent = e.message; $('mErrore').hidden = false; });
+  }
+
+  /* ---------- avviso sui dati FISG vecchi ---------- */
+
+  var GIORNI_AVVISO = 35;
+
+  function mostraBanner() {
+    var box = $('bannerDati');
+    var a = (stato.dati && stato.dati.aggiornamento) || {};
+    var m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(a.quando || '');
+    if (!m) {
+      box.textContent = '⚠ Non risulta una data di aggiornamento di tecnici e gare: chiedi all\'amministratore di aggiornare i dati (Strumenti).';
+      box.hidden = false;
+      return;
+    }
+    var giorni = Math.floor((Date.now() - new Date(+m[3], +m[2] - 1, +m[1]).getTime()) / 86400000);
+    if (giorni > GIORNI_AVVISO) {
+      box.textContent = '⚠ Elenco tecnici e gare aggiornato il ' + m[1] + '/' + m[2] + '/' + m[3] + ' (' + giorni +
+        ' giorni fa): chiedi all\'amministratore di aggiornarlo (Strumenti).';
+      box.hidden = false;
+    } else {
+      box.hidden = true;
+    }
   }
 
   function inviaMail() {
@@ -562,7 +770,7 @@
       $('codiceAdmin').value = '';
       avviso(r.esito || 'Aggiornato.', 8000);
       return api('accesso').then(function (a) {
-        if (a.ok) { stato.dati = a.dati; mostraUltimoAggiornamento(); riempiGare(); aggiornaFascia(); }
+        if (a.ok) { stato.dati = a.dati; mostraUltimoAggiornamento(); mostraBanner(); riempiGare(); aggiornaFascia(); }
       });
     }).catch(function (e) { occupato(false, bottone); avviso(e.message, 6000); });
   }
@@ -576,7 +784,6 @@
     if (!stato.dati) return;
     if (desktop.matches) {
       ['controllo', 'registro', 'dati'].forEach(function (t) { $('tab-' + t).hidden = false; });
-      caricaRegistro();
     } else {
       mostraScheda('controllo');
     }
@@ -588,7 +795,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('.schede button'), function (b) {
       b.setAttribute('aria-selected', b.dataset.tab === nome ? 'true' : 'false');
     });
-    if (nome === 'registro') caricaRegistro();
+    if (nome === 'registro' && !stato.registro.length) caricaRegistro();
   }
 
   /* ---------- tema chiaro / scuro ---------- */
@@ -652,7 +859,7 @@
     if (stato.gara !== prima) {
       memo('gara', stato.gara);
       pianificaControllo(0);
-      if (!$('tab-registro').hidden) caricaRegistro();
+      caricaRegistro();
     }
   }
 
@@ -713,14 +920,16 @@
       mostraInfoGara();
       aggiornaFascia();
       pianificaControllo(0);
-      if (!$('tab-registro').hidden) caricaRegistro();
+      stato.registro = [];
+      caricaRegistro();
     });
 
     $('tecnico').addEventListener('input', function () {
       stato.tecnico = this.value;
+      mostraNotaTecnico();
       mostraSuggerimenti();
       // Il controllo parte da solo solo se il nome è in elenco; per un nome non in elenco serve Invio o uscire dal campo
-      if (nomeNoto(this.value)) pianificaControllo(500); else { stato.risultato = null; $('registra').disabled = true; mostraEsito(null); }
+      if (nomeNoto(this.value)) pianificaControllo(500); else { stato.risultato = null; abilitaRegistra(false); mostraEsito(null); }
     });
     $('tecnico').addEventListener('keydown', function (ev) {
       var voci = $('suggerimenti').children;
@@ -732,7 +941,7 @@
         suggerimentoAttivo = Math.max(0, suggerimentoAttivo - 1);
       } else if (ev.key === 'Enter') {
         ev.preventDefault();
-        if (suggerimentoAttivo >= 0 && voci[suggerimentoAttivo]) scegliTecnico(voci[suggerimentoAttivo].textContent);
+        if (suggerimentoAttivo >= 0 && voci[suggerimentoAttivo]) scegliTecnico(voci[suggerimentoAttivo].firstChild.textContent);
         else { chiudiSuggerimenti(); pianificaControllo(0); }
         return;
       } else if (ev.key === 'Escape') { chiudiSuggerimenti(); return; } else { return; }
@@ -748,7 +957,13 @@
     $('categoria').addEventListener('change', function () { stato.categoria = this.value; pianificaControllo(0); });
     $('atleta').addEventListener('input', function () { stato.atleta = this.value; });
     $('delega').addEventListener('change', function () { stato.delega = this.checked; pianificaControllo(0); });
-    $('registra').addEventListener('click', registra);
+    $('registra').addEventListener('click', function () { registra(false); });
+    $('registraAltro').addEventListener('click', function () { registra(true); });
+    $('nota').addEventListener('input', function () { stato.nota = this.value; });
+    $('cercaRegistro').addEventListener('input', mostraRegistro);
+    $('filtroEsito').addEventListener('change', mostraRegistro);
+    $('formModifica').addEventListener('submit', salvaModifica);
+    $('mAnnulla').addEventListener('click', chiudiModifica);
 
     Array.prototype.forEach.call(document.querySelectorAll('.schede button'), function (b) {
       b.addEventListener('click', function () { mostraScheda(b.dataset.tab); });
