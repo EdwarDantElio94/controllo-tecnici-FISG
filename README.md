@@ -31,7 +31,7 @@ l'esito è 🟡 e la verifica spetta alla Federazione.
 1. Apri il foglio e **Estensioni → Apps Script**. Nel progetto devono esserci i tre file di `apps-script/`:
    `Codice.gs`, `AggiornaFISG.gs`, `Api.gs`.
 2. Ricarica il foglio. Dal menu **FISG** esegui, nell'ordine:
-   1. *Configura web-app (codici ed email)*: imposta il codice di accesso dei rilevatori, il codice amministratore
+   1. *Configura web-app (codici ed email)*: crea i fogli di servizio, imposta il codice amministratore
       e l'email che riceve il registro. I codici restano nelle proprietà dello script, non nel codice.
    2. *Attiva aggiornamento automatico* e poi *Aggiorna dati ora* (la prima volta).
    3. *Blocca foglio (solo proprietario)*, se vuoi proteggere le schede.
@@ -74,7 +74,7 @@ registrazione (disciplina, fascia, categoria, atleta, delega), la dimensione del
 - Senza codice valido il backend non restituisce dati.
 - Mail: il destinatario si può scrivere nella web-app (un solo indirizzo); l'indirizzo impostato nello script resta sempre in copia. Massimo 15 mail all'ora.
 - Eliminazione: le singole voci si eliminano con il codice di accesso; l'azzeramento del registro di una gara richiede il codice amministratore. Le eliminazioni sono definitive.
-- Per cambiare il codice di accesso: menu FISG → *Configura web-app*.
+- Si entra solo con i codici personali del foglio *Rilevatori* (Nome, Codice di almeno 6 caratteri, Attivo SI/NO): per aggiungere, cambiare o disattivare un codice si modifica il foglio. Il codice amministratore si cambia da menu FISG → *Configura web-app*.
 
 ## Prova in locale
 

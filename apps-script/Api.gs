@@ -116,10 +116,13 @@ function configuraWebApp() {
     return true;
   };
 
-  if (!chiedi('CODICE_ACCESSO', 'Codice di accesso', 'Codice che i rilevatori inseriscono nella web-app (min. 6 caratteri):', 6)) return;
+  // I rilevatori entrano solo con i codici personali del foglio "Rilevatori" (Nome, Codice, Attivo SI/NO):
+  // il vecchio codice condiviso, se presente, viene eliminato.
+  assicuraFogliServizio_(ss);
+  props.deleteProperty('CODICE_ACCESSO');
   if (!chiedi('CODICE_ADMIN', 'Codice amministratore', 'Codice per aggiornare i dati FISG dalla web-app, diverso dal precedente (min. 8 caratteri):', 8)) return;
   if (!chiedi('EMAIL_REGISTRO', 'Email del registro', 'Indirizzo che riceve la mail con i tecnici registrati:', 5)) return;
-  ui.alert('Configurazione salvata. Ricorda: dopo ogni modifica al codice serve una nuova versione della distribuzione.');
+  ui.alert('Configurazione salvata. I rilevatori entrano con i codici del foglio "Rilevatori" (min. 6 caratteri, colonna Attivo = SI). Ricorda: dopo ogni modifica al codice serve una nuova versione della distribuzione.');
 }
 
 /* ---------- ENTRY POINT ---------- */
@@ -151,19 +154,16 @@ function codiceCorretto_(dato, chiave) {
 /* ---------- AZIONI ---------- */
 
 function gestisci_(req) {
-  var props = PropertiesService.getScriptProperties();
-  if (!props.getProperty('CODICE_ACCESSO')) return { ok: false, errore: 'Web-app non ancora configurata.' };
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   UTENTE_NOME = '';
-  if (!codiceCorretto_(req.codice, 'CODICE_ACCESSO')) {
-    // non è il codice condiviso: vale se è il codice personale di un rilevatore attivo
-    var nome = rilevatorePerCodice_(ss, req.codice);
-    if (!nome) {
-      Utilities.sleep(API.PAUSA_CODICE_ERRATO_MS);
-      return { ok: false, accessoNegato: true, errore: 'Codice di accesso non valido.' };
-    }
-    UTENTE_NOME = nome.slice(0, 60);
+  // Si entra solo con il codice personale di un rilevatore attivo (foglio "Rilevatori")
+  if (!ss.getSheetByName(FOGLIO_RILEVATORI)) return { ok: false, errore: 'Foglio "Rilevatori" mancante: dal menu FISG scegli "Configura web-app".' };
+  var nome = rilevatorePerCodice_(ss, req.codice);
+  if (!nome) {
+    Utilities.sleep(API.PAUSA_CODICE_ERRATO_MS);
+    return { ok: false, accessoNegato: true, errore: 'Codice di accesso non valido.' };
   }
+  UTENTE_NOME = nome.slice(0, 60);
 
   switch (req.azione) {
     case 'accesso':   assicuraFogliServizio_(ss); return { ok: true, utente: UTENTE_NOME, dati: datiIniziali_(ss) };
