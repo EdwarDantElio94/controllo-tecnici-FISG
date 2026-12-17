@@ -395,12 +395,8 @@ function chiudiWeb_(ss, req) {
   }
 }
 
-// Ultime operazioni (solo con il codice amministratore); con "tutte" non si filtra per gara
+// Ultime operazioni (visibili a chi ha un codice di accesso); con "tutte" non si filtra per gara
 function storicoWeb_(ss, req) {
-  if (!codiceCorretto_(req.codiceAdmin, 'CODICE_ADMIN')) {
-    Utilities.sleep(API.PAUSA_CODICE_ERRATO_MS);
-    return { ok: false, errore: 'Codice amministratore non valido.' };
-  }
   var gara = req.tutte === true ? '' : parametri_(ss, req).gara;
   var out = [];
   righe_(ss, FOGLIO_STORICO).forEach(function (r) {

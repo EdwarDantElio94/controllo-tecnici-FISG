@@ -157,26 +157,6 @@
 
         </div>
         <div class="scheda">
-          <details class="zona-pericolo">
-            <summary>Azzera il registro di questa gara</summary>
-            <p class="nota">Elimina definitivamente tutte le registrazioni della gara selezionata. Serve il codice amministratore.</p>
-            <label for="codiceAdminReset">Codice amministratore</label>
-            <input id="codiceAdminReset" type="password" autocomplete="off">
-            <button id="azzeraRegistro" class="secondario grande pericolo">Azzera il registro di questa gara</button>
-          </details>
-        </div>
-        <div class="scheda">
-          <h2>Storico delle operazioni</h2>
-          <p class="nota">Chi ha registrato, modificato, eliminato, chiuso o inviato, e quando. Serve il codice amministratore.</p>
-          <label for="codiceAdminStorico">Codice amministratore</label>
-          <input id="codiceAdminStorico" type="password" autocomplete="off">
-          <div class="riga coppia">
-            <button id="storicoGara" class="secondario">Questa gara</button>
-            <button id="storicoTutte" class="secondario">Tutte le gare</button>
-          </div>
-          <ul id="elencoStorico" class="elenco storico"></ul>
-        </div>
-        <div class="scheda">
           <h2>Aggiornamento manuale tecnici e gare</h2>
           <p id="ultimoAggiornamento" class="nota"></p>
           <p id="notaAggiornamento" class="nota">Scarica subito l'elenco dei tecnici e il calendario gare dal sito FISG
@@ -230,6 +210,24 @@
         <span class="etichetta">Tipo di gara</span>
         <div id="filtroTipi" class="spunte"></div>
       </fieldset>
+      <fieldset>
+        <legend>Storico delle operazioni</legend>
+        <p class="nota">Chi ha registrato, modificato, eliminato, chiuso o inviato, e quando.</p>
+        <div class="riga coppia">
+          <button type="button" id="storicoGara" class="secondario">Questa gara</button>
+          <button type="button" id="storicoTutte" class="secondario">Tutte le gare</button>
+        </div>
+        <ul id="elencoStorico" class="elenco storico"></ul>
+      </fieldset>
+
+      <fieldset class="zona-pericolo">
+        <legend>Azzera il registro</legend>
+        <p class="nota">Elimina definitivamente tutte le registrazioni della gara selezionata. Serve il codice amministratore.</p>
+        <label for="codiceAdminReset">Codice amministratore</label>
+        <input id="codiceAdminReset" type="password" autocomplete="off">
+        <button type="button" id="azzeraRegistro" class="secondario grande pericolo">Azzera il registro di questa gara</button>
+      </fieldset>
+
       <button type="button" id="salvaImpostazioni" class="primario grande">Salva</button>
     </form>
   </dialog>
@@ -267,7 +265,8 @@
     Ogni informazione (elenco tecnici e gare) è stata ottenuta dal sito FISG:
     <a href="https://www.fisg.it/tecnici-udg/?function=t" target="_blank" rel="noopener">albo tecnici</a> ·
     <a href="https://www.fisg.it/calendario-artistico/" target="_blank" rel="noopener">calendario gare</a> ·
-    <a href="https://www.fisg.it/" target="_blank" rel="noopener">www.fisg.it</a>
+    <a href="https://www.fisg.it/" target="_blank" rel="noopener">www.fisg.it</a> ·
+    <a href="https://www.fisg.it/wp-content/uploads/2019/09/Patt.-Figura-C.N.A..pdf" target="_blank" rel="noopener">qualifiche tecnici - art. 15</a>
   </footer>
 
   <div id="avviso" class="avviso" role="status" aria-live="polite" hidden><span id="avvisoTesto"></span><button id="avvisoAzione" type="button" hidden></button></div>

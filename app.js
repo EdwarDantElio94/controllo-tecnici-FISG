@@ -241,9 +241,22 @@
 
   function mostraInfoGara() {
     var g = garaCorrente();
-    $('garaInfo').textContent = g
-      ? [periodo(g), g.tipo ? 'Tipo: ' + g.tipo : 'Tipo non noto', g.luogo].filter(Boolean).join(' · ')
-      : '';
+    var box = $('garaInfo');
+    box.textContent = '';
+    if (!g) return;
+    var testo = [periodo(g), g.tipo ? 'Tipo: ' + g.tipo : 'Tipo non noto', g.luogo].filter(Boolean).join(' · ');
+    if (/^\d+$/.test(g.id || '')) {
+      // la scritta apre la pagina della gara sul sito FISG
+      var a = document.createElement('a');
+      a.href = 'https://www.fisg.it/competition/?id=' + g.id;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.title = 'Apri la pagina della gara sul sito FISG';
+      a.textContent = testo + ' ↗';
+      box.appendChild(a);
+    } else {
+      box.textContent = testo;
+    }
   }
 
   function segmenti(id, valori, chiave) {
@@ -821,14 +834,12 @@
     window.print();
   }
 
-  /* ---------- storico (amministratore) ---------- */
+  /* ---------- storico ---------- */
 
   function mostraStorico(tutte) {
-    var codiceAdmin = $('codiceAdminStorico').value;
-    if (!codiceAdmin) { avviso('Inserisci il codice amministratore.'); return; }
     var elenco = $('elencoStorico');
     elenco.textContent = '';
-    api('storico', { gara: stato.gara, tutte: !!tutte, codiceAdmin: codiceAdmin }).then(function (r) {
+    api('storico', { gara: stato.gara, tutte: !!tutte }).then(function (r) {
       if (!r.ok) { avviso(r.errore || 'Storico non disponibile.', 6000); return; }
       if (!r.voci.length) { var v = document.createElement('li'); v.textContent = 'Nessuna operazione registrata.'; elenco.appendChild(v); return; }
       r.voci.forEach(function (x) {
@@ -978,6 +989,7 @@
       occupato(false, bottone);
       if (!r.ok) { avviso(r.errore || 'Azzeramento non riuscito.', 6000); return; }
       $('codiceAdminReset').value = '';
+      $('impostazioni').close();
       avviso('Registro azzerato: ' + r.eliminate + ' voci eliminate.', 6000);
       caricaRegistro();
     }).catch(function (e) { occupato(false, bottone); avviso(e.message, 6000); });
@@ -1116,6 +1128,8 @@
     $('nascondiGare').value = String(impostazioni.nascondiGiorni);
     aggiornaSegmentoTesto();
     riempiFiltroTipi();
+    $('azzeraRegistro').disabled = !!stato.chiusa;
+    mostraStorico(false);
     var d = $('impostazioni');
     if (d.showModal) d.showModal(); else d.setAttribute('open', '');
   }

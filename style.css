@@ -312,3 +312,8 @@ input[readonly] { opacity: .75; }
   #areaStampa th { background: #e8e8e8 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   #areaStampa tr { page-break-inside: avoid; }
 }
+
+#garaInfo a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+#garaInfo a:hover { color: var(--primario); }
+dialog#impostazioni .zona-pericolo { border-color: var(--ko); }
+dialog#impostazioni .zona-pericolo legend { color: var(--ko); }
