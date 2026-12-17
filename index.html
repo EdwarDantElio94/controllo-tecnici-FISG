@@ -17,6 +17,7 @@
     <h1>Controllo tecnici FISG</h1>
     <div class="azioni">
       <button id="tema" class="tema" type="button" aria-label="Cambia tema">🌙 Scuro</button>
+      <button id="apriGuida" class="tema" type="button" aria-label="Guida rapida" title="Guida rapida" hidden>❓ Guida</button>
       <button id="apriImpostazioni" class="tema" type="button" hidden>⚙️ Impostazioni</button>
       <button id="esci" class="link" hidden>Esci</button>
     </div>
@@ -229,6 +230,69 @@
       </fieldset>
 
       <button type="button" id="salvaImpostazioni" class="primario grande">Salva</button>
+    </form>
+  </dialog>
+
+  <dialog id="guida" aria-labelledby="titoloGuida">
+    <form method="dialog" class="impostazioni-corpo guida">
+      <div class="riga">
+        <h2 id="titoloGuida">Guida rapida</h2>
+        <button class="secondario" value="chiudi">Chiudi</button>
+      </div>
+
+      <details open>
+        <summary>Come si registra un tecnico</summary>
+        <ol>
+          <li>Scegli la <strong>Gara</strong> in alto, dal menù a tendina.</li>
+          <li>Scrivi <strong>Cognome e Nome</strong> del tecnico e sceglilo dai suggerimenti (se compare "già registrato", controlla di non duplicare).</li>
+          <li>Indica <strong>Disciplina</strong> e <strong>Fascia</strong> della <strong>Gara</strong>. <strong>Categoria e nome dell'atleta</strong> sono facoltativi.</li>
+          <li>Spunta "Delega?" solo se il tecnico dichiara di avere la delega. <strong>ATTENZIONE:</strong> è un'autocertificazione, la verifica spetta alla Federazione.</li>
+          <li>Leggi l'<strong>Esito</strong> e premi <strong>Registra</strong>. Per più atleti dello stesso tecnico usa il pulsante <strong>+ altro atleta</strong>.</li>
+        </ol>
+      </details>
+
+      <details>
+        <summary>Come leggere l'esito</summary>
+        <ul>
+          <li>🟢 <strong>VALIDO</strong>: la qualifica è adeguata.</li>
+          <li>🟡 <strong>VERIFICARE</strong>: valido solo se la delega dichiarata è autentica; verifica la Federazione.</li>
+          <li>🔴 <strong>NON VALIDO</strong>: qualifica insufficiente per quella fascia.</li>
+        </ul>
+      </details>
+
+      <details>
+        <summary>Errori e correzioni</summary>
+        <ul>
+          <li><strong>Annulla</strong>: per 10 secondi dopo la registrazione.</li>
+          <li><strong>Modifica</strong>: dal registro, per correggere una voce.</li>
+          <li><strong>Per eliminare più voci</strong>: selezionale nel registro e premi "Elimina".</li>
+        </ul>
+      </details>
+
+      <details>
+        <summary>Senza connessione</summary>
+        <ul>
+          <li><strong>Puoi continuare a registrare</strong>: le voci restano nel dispositivo (compare un avviso giallo) e partono da sole quando torna la linea. Non chiudere la pagina finché non sono inviate.</li>
+        </ul>
+      </details>
+
+      <details>
+        <summary>A fine gara</summary>
+        <ul>
+          <li><strong>Invia il registro via mail</strong> manda il registro senza chiuderlo. Ricordati di inserire la mail a cui inviare il registro.</li>
+          <li><strong>Chiudi gara e invia</strong> lo manda e lo rende di sola lettura, in modo definitivo.</li>
+          <li><strong>CSV</strong> e <strong>PDF</strong> nel registro per scaricarlo o stamparlo.</li>
+        </ul>
+      </details>
+
+      <details>
+        <summary>Altro</summary>
+        <ul>
+          <li>Il nome del rilevatore è quello del tuo codice personale. Se il codice non funziona, chiedi all'amministratore.</li>
+          <li><strong>Storico e azzeramento del registro</strong> sono in Impostazioni.</li>
+          <li>L'elenco tecnici e gare viene da FISG e si aggiorna una volta al mese; se vedi un avviso giallo in alto, l'elenco è vecchio.</li>
+        </ul>
+      </details>
     </form>
   </dialog>
 

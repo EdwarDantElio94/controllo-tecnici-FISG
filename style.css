@@ -317,3 +317,19 @@ input[readonly] { opacity: .75; }
 #garaInfo a:hover { color: var(--primario); }
 dialog#impostazioni .zona-pericolo { border-color: var(--ko); }
 dialog#impostazioni .zona-pericolo legend { color: var(--ko); }
+
+/* guida rapida */
+dialog#guida {
+  width: min(92vw, 560px); max-height: 90vh; padding: 0; border: 1px solid var(--bordo); border-radius: var(--raggio);
+  background: var(--scheda); color: var(--testo); box-shadow: 0 12px 40px rgba(0,0,0,.35);
+}
+dialog#guida::backdrop { background: rgba(0,0,0,.5); }
+.guida details { border: 1px solid var(--bordo); border-radius: 10px; margin-top: 10px; padding: 0 12px; }
+.guida summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+.guida ol, .guida ul { margin: 0 0 12px; padding-left: 22px; }
+.guida li { margin: 6px 0; line-height: 1.4; }
+@media (max-width: 560px) {
+  .testata { flex-wrap: wrap; row-gap: 6px; }
+  .azioni { gap: 8px; flex-wrap: wrap; }
+  .tema { padding: 4px 10px; font-size: .85rem; }
+}

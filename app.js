@@ -143,6 +143,7 @@
     stato.ultima = null;
     $('esci').hidden = true;
     $('apriImpostazioni').hidden = true;
+    $('apriGuida').hidden = true;
     $('accesso').hidden = false;
     $('codice').value = '';
   }
@@ -151,6 +152,9 @@
 
   function avvia() {
     $('apriImpostazioni').hidden = false;
+    $('apriGuida').hidden = false;
+    // alla prima entrata su questo dispositivo la guida si apre da sola
+    if (!memo('guidaVista')) { memo('guidaVista', '1'); apriGuida(); }
     $('accesso').hidden = true;
     $('app').hidden = false;
     $('esci').hidden = false;
@@ -1121,6 +1125,12 @@
     });
   }
 
+  function apriGuida() {
+    var d = $('guida');
+    if (d.open) return;
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  }
+
   function apriImpostazioni() {
     Array.prototype.forEach.call(document.querySelectorAll('[data-mantieni]'), function (c) {
       c.checked = !!impostazioni.mantieni[c.dataset.mantieni];
@@ -1136,6 +1146,7 @@
 
   function collegaImpostazioni() {
     $('apriImpostazioni').addEventListener('click', apriImpostazioni);
+    $('apriGuida').addEventListener('click', apriGuida);
     $('salvaImpostazioni').addEventListener('click', function () {
       salvaImpostazioni();
       var d = $('impostazioni');
