@@ -212,6 +212,32 @@
         <div id="filtroTipi" class="spunte"></div>
       </fieldset>
       <fieldset>
+        <legend>Rilevatori</legend>
+        <p class="nota">Codici personali di accesso: aggiungi, disattiva, rigenera o imposta una scadenza. Serve il codice amministratore. I codici restano anche nel foglio "Rilevatori".</p>
+        <label for="codiceAdminRil">Codice amministratore</label>
+        <input id="codiceAdminRil" type="password" autocomplete="off">
+        <button type="button" id="rilMostra" class="secondario grande">Mostra i rilevatori</button>
+        <p id="rilErrore" class="errore" role="alert" hidden></p>
+        <div id="rilPannello" hidden>
+          <div id="rilNuovoCodice" class="nuovo-codice" hidden>
+            <div>Codice di <strong id="rilNuovoNome"></strong>:</div>
+            <code id="rilNuovoValore"></code>
+            <button type="button" id="rilCopia" class="secondario">Copia</button>
+            <p class="nota">Mostrato ora; resta comunque scritto nel foglio "Rilevatori".</p>
+          </div>
+          <ul id="elencoRilevatori" class="elenco"></ul>
+          <h3 class="sotto-titolo">Nuovo rilevatore</h3>
+          <label for="rilNome">Nome e cognome</label>
+          <input id="rilNome" type="text" maxlength="60" autocomplete="off">
+          <label for="rilCodice">Codice (facoltativo: se vuoto lo genero io)</label>
+          <input id="rilCodice" type="text" maxlength="40" autocomplete="off">
+          <label for="rilScade">Scade il (facoltativo)</label>
+          <input id="rilScade" type="date">
+          <button type="button" id="rilCrea" class="primario grande">Crea rilevatore</button>
+        </div>
+      </fieldset>
+
+      <fieldset>
         <legend>Storico delle operazioni</legend>
         <p class="nota">Chi ha registrato, modificato, eliminato, chiuso o inviato, e quando.</p>
         <div class="riga coppia">

@@ -333,3 +333,15 @@ dialog#guida::backdrop { background: rgba(0,0,0,.5); }
   .azioni { gap: 8px; flex-wrap: wrap; }
   .tema { padding: 4px 10px; font-size: .85rem; }
 }
+
+/* gestione rilevatori */
+.sotto-titolo { margin: 14px 0 4px; font-size: 1rem; }
+.nuovo-codice { margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--ok); background: var(--ok-sf); color: var(--ok); }
+.nuovo-codice code { display: block; margin: 6px 0; font-size: 1.5rem; letter-spacing: .12em; font-weight: 700; user-select: all; }
+.elenco li.rilevatore { display: block; }
+.elenco li.rilevatore .riga-azioni { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; }
+.elenco li.rilevatore button { min-height: 34px; padding: 2px 10px; border-radius: 8px; border: 1px solid var(--bordo); background: transparent; color: var(--primario); font-weight: 600; font-size: .85rem; }
+.elenco li.rilevatore input[type=date] { min-height: 34px; padding: 2px 6px; width: auto; }
+.stato-ril { margin-left: 8px; padding: 1px 8px; border-radius: 10px; font-size: .78rem; font-weight: 600; }
+.stato-ril.attivo { background: var(--ok-sf); color: var(--ok); }
+.stato-ril.spento { background: var(--ko-sf); color: var(--ko); }

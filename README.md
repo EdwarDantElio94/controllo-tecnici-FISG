@@ -74,7 +74,7 @@ registrazione (disciplina, fascia, categoria, atleta, delega), la dimensione del
 - Senza codice valido il backend non restituisce dati.
 - Mail: il destinatario si può scrivere nella web-app (un solo indirizzo); l'indirizzo impostato nello script resta sempre in copia. Massimo 15 mail all'ora.
 - Eliminazione: le singole voci si eliminano con il codice di accesso; l'azzeramento del registro di una gara richiede il codice amministratore. Le eliminazioni sono definitive.
-- Si entra solo con i codici personali del foglio *Rilevatori* (Nome, Codice di almeno 6 caratteri, Attivo SI/NO): per aggiungere, cambiare o disattivare un codice si modifica il foglio. Il codice amministratore si cambia da menu FISG → *Configura web-app*.
+- Si entra solo con i codici personali del foglio *Rilevatori* (Nome, Codice di almeno 6 caratteri, Attivo SI/NO): per aggiungere, cambiare o disattivare un codice si modifica il foglio. Il foglio ha anche la colonna *Scade il* (il codice vale fino a tutto quel giorno). Dalle Impostazioni dell'app, con il codice amministratore, si possono creare, disattivare, rigenerare ed eliminare i rilevatori e impostarne la scadenza; deve sempre restare almeno un codice attivo. Il codice amministratore si cambia da menu FISG → *Configura web-app*.
 
 ## Prova in locale
 

@@ -838,6 +838,103 @@
     window.print();
   }
 
+  /* ---------- gestione rilevatori ---------- */
+
+  function erroreRil(testo) {
+    var e = $('rilErrore');
+    e.textContent = testo || '';
+    e.hidden = !testo;
+  }
+
+  function chiudiPannelloRil() {
+    $('codiceAdminRil').value = '';
+    $('rilPannello').hidden = true;
+    $('rilNuovoCodice').hidden = true;
+    $('rilNuovoValore').textContent = '';
+    $('elencoRilevatori').textContent = '';
+    erroreRil('');
+  }
+
+  function mostraRilevatori(lista) {
+    var el = $('elencoRilevatori');
+    el.textContent = '';
+    $('rilPannello').hidden = false;
+    lista.forEach(function (x) {
+      var li = document.createElement('li');
+      li.className = 'rilevatore';
+      var n = document.createElement('div');
+      n.className = 'nome';
+      n.textContent = x.nome;
+      var st = document.createElement('span');
+      st.className = 'stato-ril ' + (x.attivo ? 'attivo' : 'spento');
+      st.textContent = x.attivo ? 'attivo' : x.scaduto ? 'scaduto' : 'disattivato';
+      n.appendChild(st);
+      var az = document.createElement('div');
+      az.className = 'riga-azioni';
+      var lab = document.createElement('label');
+      lab.textContent = 'Scade il ';
+      var data = document.createElement('input');
+      data.type = 'date';
+      data.value = x.scade || '';
+      data.addEventListener('change', function () { operaRilevatore('scadenza', x, { scade: data.value }); });
+      lab.appendChild(data);
+      az.appendChild(lab);
+      function bottone(testo, fn) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = testo;
+        b.addEventListener('click', fn);
+        az.appendChild(b);
+      }
+      bottone('Nuovo codice', function () {
+        if (window.confirm('Generare un nuovo codice per ' + x.nome + '? Il vecchio smette di funzionare subito.')) operaRilevatore('rigenera', x, {});
+      });
+      bottone(x.disattivato ? 'Riattiva' : 'Disattiva', function () {
+        if (!x.disattivato && x.nome === stato.utente && !window.confirm('Stai disattivando il tuo codice: verrai disconnesso. Continuare?')) return;
+        operaRilevatore('attiva', x, { attivo: !!x.disattivato });
+      });
+      if (!x.attivo) bottone('Elimina', function () {
+        if (window.confirm('Eliminare ' + x.nome + ' dall\'elenco?')) operaRilevatore('elimina', x, {});
+      });
+      li.appendChild(n); li.appendChild(az);
+      el.appendChild(li);
+    });
+  }
+
+  // un'operazione sull'elenco dei rilevatori (serve il codice amministratore)
+  function operaRilevatore(op, x, extra) {
+    erroreRil('');
+    var corpo = Object.assign({ op: op, codiceAdmin: $('codiceAdminRil').value }, extra || {});
+    if (x) { corpo.riga = x.riga; corpo.nome = x.nome; }
+    return api('rilevatore', corpo).then(function (r) {
+      if (!r.ok) { erroreRil(r.errore || 'Operazione non riuscita.'); caricaRilevatori(true); return; }
+      if (r.codice) {
+        $('rilNuovoNome').textContent = x ? x.nome : $('rilNome').value.trim();
+        $('rilNuovoValore').textContent = r.codice;
+        $('rilNuovoCodice').hidden = false;
+      } else {
+        $('rilNuovoCodice').hidden = true;
+      }
+      if (op === 'crea') { $('rilNome').value = ''; $('rilCodice').value = ''; $('rilScade').value = ''; }
+      mostraRilevatori(r.rilevatori);
+    }).catch(function (e) { erroreRil(e.message); });
+  }
+
+  function caricaRilevatori(silenzioso) {
+    if (!silenzioso) erroreRil('');
+    return api('rilevatori', { codiceAdmin: $('codiceAdminRil').value }).then(function (r) {
+      if (!r.ok) { if (!silenzioso) { erroreRil(r.errore || 'Elenco non disponibile.'); $('rilPannello').hidden = true; } return; }
+      mostraRilevatori(r.rilevatori);
+    }).catch(function (e) { erroreRil(e.message); });
+  }
+
+  function copiaCodice() {
+    var t = $('rilNuovoValore').textContent;
+    try {
+      navigator.clipboard.writeText(t).then(function () { $('rilCopia').textContent = 'Copiato ✓'; setTimeout(function () { $('rilCopia').textContent = 'Copia'; }, 2000); });
+    } catch (e) { /* si può selezionare il codice a mano */ }
+  }
+
   /* ---------- storico ---------- */
 
   function mostraStorico(tutte) {
@@ -1237,6 +1334,12 @@
     $('filtroEsito').addEventListener('change', mostraRegistro);
     $('formModifica').addEventListener('submit', salvaModifica);
     $('chiudiGara').addEventListener('click', chiudiGara);
+    $('rilMostra').addEventListener('click', function () { caricaRilevatori(false); });
+    $('rilCrea').addEventListener('click', function () {
+      operaRilevatore('crea', null, { nome: $('rilNome').value.trim(), codiceNuovo: $('rilCodice').value.trim(), scade: $('rilScade').value });
+    });
+    $('rilCopia').addEventListener('click', copiaCodice);
+    $('impostazioni').addEventListener('close', chiudiPannelloRil);
     $('esportaCsv').addEventListener('click', esportaCsv);
     $('stampaPdf').addEventListener('click', stampaPdf);
     $('storicoGara').addEventListener('click', function () { mostraStorico(false); });

@@ -50,7 +50,9 @@ function assicuraFoglio_(ss, nome, intestazione) {
 }
 
 function assicuraFogliServizio_(ss) {
-  assicuraFoglio_(ss, FOGLIO_RILEVATORI, ['Nome', 'Codice', 'Attivo (SI/NO)']);
+  var ril = assicuraFoglio_(ss, FOGLIO_RILEVATORI, ['Nome', 'Codice', 'Attivo (SI/NO)', 'Scade il']);
+  // fogli creati dalla versione precedente: aggiunge la colonna della scadenza
+  if (!String(ril.getRange(1, 4).getValue() || '').trim()) ril.getRange(1, 4).setValue('Scade il');
   assicuraFoglio_(ss, FOGLIO_STORICO, ['Data e ora', 'Utente', 'Azione', 'Gara', 'Dettaglio']);
   assicuraFoglio_(ss, FOGLIO_CHIUSURE, ['Gara', 'Chiusa il', 'Chiusa da', 'Registrazioni inviate']);
 }
@@ -62,9 +64,155 @@ function rilevatorePerCodice_(ss, codice) {
   righe_(ss, FOGLIO_RILEVATORI).forEach(function (r) {
     var nome = String(r[0] || '').trim();
     if (nome && String(r[1] === null || r[1] === undefined ? '' : r[1]).trim() === codice &&
-        String(r[2] || '').trim().toUpperCase() !== 'NO') trovato = nome;
+        String(r[2] || '').trim().toUpperCase() !== 'NO' && !scaduto_(r[3])) trovato = nome;
   });
   return trovato;
+}
+
+/* ---------- GESTIONE RILEVATORI (solo codice amministratore) ---------- */
+
+var ALFABETO_CODICI = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // senza 0 O 1 I l
+
+// Data di scadenza come 'yyyy-MM-dd' (vuoto = nessuna scadenza)
+function dataScadenza_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, 'Europe/Rome', 'yyyy-MM-dd');
+  var t = String(v === null || v === undefined ? '' : v).trim();
+  var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
+  if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : '';
+}
+
+// Il codice vale fino a tutto il giorno di scadenza
+function scaduto_(v) {
+  var d = dataScadenza_(v);
+  return !!d && d < Utilities.formatDate(new Date(), 'Europe/Rome', 'yyyy-MM-dd');
+}
+
+function riga_attiva_(r) {
+  return !!String(r[0] || '').trim() && String(r[1] === null || r[1] === undefined ? '' : r[1]).trim().length >= 6 &&
+    String(r[2] || '').trim().toUpperCase() !== 'NO' && !scaduto_(r[3]);
+}
+
+function generaCodice_() {
+  var hex = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  var out = '';
+  for (var i = 0; i < 8; i++) out += ALFABETO_CODICI.charAt(parseInt(hex.substr(i * 2, 2), 16) % ALFABETO_CODICI.length);
+  // almeno una lettera, così il foglio non lo trasforma in numero
+  if (/^\d+$/.test(out)) out = 'K' + out.slice(1);
+  return out;
+}
+
+function erroreAdmin_(req) {
+  if (codiceCorretto_(req.codiceAdmin, 'CODICE_ADMIN')) return null;
+  Utilities.sleep(API.PAUSA_CODICE_ERRATO_MS);
+  return { ok: false, errore: 'Codice amministratore non valido.' };
+}
+
+// Elenco dei rilevatori (senza i codici)
+function elencoRilevatori_(ss) {
+  return righe_(ss, FOGLIO_RILEVATORI).map(function (r, i) {
+    return { riga: i + 2, nome: String(r[0] || ''), disattivato: String(r[2] || '').trim().toUpperCase() === 'NO',
+      scade: dataScadenza_(r[3]), scaduto: scaduto_(r[3]), attivo: riga_attiva_(r) };
+  }).filter(function (x) { return x.nome; });
+}
+
+function rilevatoriWeb_(ss, req) {
+  var e = erroreAdmin_(req);
+  if (e) return e;
+  assicuraFogliServizio_(ss);
+  return { ok: true, rilevatori: elencoRilevatori_(ss) };
+}
+
+// Operazioni: crea, rigenera, attiva (attivo: true/false), scadenza, elimina
+function rilevatoreWeb_(ss, req) {
+  var e = erroreAdmin_(req);
+  if (e) return e;
+  assicuraFogliServizio_(ss);
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { ok: false, errore: 'Sistema occupato, riprova.' };
+  try {
+    var sh = ss.getSheetByName(FOGLIO_RILEVATORI);
+    var righe = righe_(ss, FOGLIO_RILEVATORI);
+    var op = String(req.op || '');
+    var scadenza = req.scade ? dataScadenza_(req.scade) : '';
+    if (req.scade && !scadenza) return { ok: false, errore: 'Data di scadenza non valida.' };
+    var admin = PropertiesService.getScriptProperties().getProperty('CODICE_ADMIN');
+
+    // codice nuovo (generato o scelto) con i controlli di unicità
+    var nuovoCodice = function (scelto, rigaEscludi) {
+      var c = scelto ? String(scelto).trim() : '';
+      if (c) {
+        if (c.length < 6 || c.length > 40) return { errore: 'Il codice deve avere da 6 a 40 caratteri.' };
+        if (/^[=+\-@]/.test(c)) return { errore: 'Il codice non può iniziare con = + - @.' };
+        if (admin && c === admin) return { errore: 'Il codice non può coincidere con quello amministratore.' };
+      }
+      for (var tentativo = 0; tentativo < 10; tentativo++) {
+        var candidato = c || generaCodice_();
+        var uso = righe.some(function (r, i) { return i + 2 !== rigaEscludi && String(r[1]).trim() === candidato; });
+        if (!uso) return { codice: candidato };
+        if (c) return { errore: 'Questo codice è già usato da un altro rilevatore.' };
+      }
+      return { errore: 'Non è stato possibile generare un codice, riprova.' };
+    };
+    // dopo la modifica deve restare almeno un codice attivo
+    var restaAttivo = function (modifica) {
+      return righe.some(function (r, i) { return riga_attiva_(modifica(r.slice(), i + 2)); });
+    };
+    var scriviRiga = function (n, valori) {
+      try { sh.getRange(n, 2).setNumberFormat('@'); sh.getRange(n, 4).setNumberFormat('dd/MM/yyyy'); } catch (x) { /* estetica */ }
+      sh.getRange(n, 1, 1, 4).setValues([valori]);
+    };
+    var dataCella = function (iso) { var p = iso.split('-'); return iso ? new Date(+p[0], +p[1] - 1, +p[2]) : ''; };
+
+    if (op === 'crea') {
+      var nome = pulisciTesto_(req.nome, 60);
+      if (!nome) return { ok: false, errore: 'Scrivi il nome del rilevatore.' };
+      if (righe.some(function (r) { return String(r[0]).trim().toLowerCase() === nome.toLowerCase(); })) return { ok: false, errore: 'Esiste già un rilevatore con questo nome.' };
+      var c = nuovoCodice(req.codiceNuovo, 0);
+      if (c.errore) return { ok: false, errore: c.errore };
+      scriviRiga(sh.getLastRow() + 1, [nome, c.codice, 'SI', dataCella(scadenza)]);
+      registraStorico_(ss, req, 'Rilevatore creato', '', nome + (scadenza ? ' (scade il ' + scadenza + ')' : ''));
+      return { ok: true, codice: c.codice, rilevatori: elencoRilevatori_(ss) };
+    }
+
+    var n = Number(req.riga);
+    var r = righe[n - 2];
+    if (!r || String(r[0]).trim() !== String(req.nome || '').trim()) return { ok: false, errore: 'L\'elenco è cambiato: ricaricalo e riprova.' };
+    var nomeR = String(r[0]).trim();
+
+    if (op === 'rigenera') {
+      var cr = nuovoCodice(req.codiceNuovo, n);
+      if (cr.errore) return { ok: false, errore: cr.errore };
+      try { sh.getRange(n, 2).setNumberFormat('@'); } catch (x) { /* estetica */ }
+      sh.getRange(n, 2).setValue(cr.codice);
+      registraStorico_(ss, req, 'Codice rigenerato', '', nomeR);
+      return { ok: true, codice: cr.codice, rilevatori: elencoRilevatori_(ss) };
+    }
+    if (op === 'attiva') {
+      var attivo = req.attivo === true;
+      if (!attivo && !restaAttivo(function (x, i) { if (i === n) x[2] = 'NO'; return x; })) return { ok: false, errore: 'Deve restare almeno un codice attivo (non scaduto).' };
+      sh.getRange(n, 3).setValue(attivo ? 'SI' : 'NO');
+      registraStorico_(ss, req, attivo ? 'Rilevatore riattivato' : 'Rilevatore disattivato', '', nomeR);
+      return { ok: true, rilevatori: elencoRilevatori_(ss) };
+    }
+    if (op === 'scadenza') {
+      if (!restaAttivo(function (x, i) { if (i === n) x[3] = scadenza; return x; })) return { ok: false, errore: 'Con questa scadenza non resterebbe nessun codice attivo.' };
+      try { sh.getRange(n, 4).setNumberFormat('dd/MM/yyyy'); } catch (x) { /* estetica */ }
+      sh.getRange(n, 4).setValue(dataCella(scadenza));
+      registraStorico_(ss, req, 'Scadenza modificata', '', nomeR + ': ' + (scadenza || 'nessuna scadenza'));
+      return { ok: true, rilevatori: elencoRilevatori_(ss) };
+    }
+    if (op === 'elimina') {
+      if (riga_attiva_(r)) return { ok: false, errore: 'Disattiva il rilevatore prima di eliminarlo.' };
+      if (!restaAttivo(function (x, i) { return i === n ? ['', '', 'NO', ''] : x; })) return { ok: false, errore: 'Deve restare almeno un codice attivo (non scaduto).' };
+      sh.deleteRow(n);
+      registraStorico_(ss, req, 'Rilevatore eliminato', '', nomeR);
+      return { ok: true, rilevatori: elencoRilevatori_(ss) };
+    }
+    return { ok: false, errore: 'Operazione non riconosciuta.' };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function nomeUtente_(req) {
@@ -176,6 +324,8 @@ function gestisci_(req) {
     case 'mail':      return mailWeb_(ss, req);
     case 'chiudi':    return chiudiWeb_(ss, req);
     case 'storico':   return storicoWeb_(ss, req);
+    case 'rilevatori': return rilevatoriWeb_(ss, req);
+    case 'rilevatore': return rilevatoreWeb_(ss, req);
     case 'aggiorna':  return aggiornaWeb_(req);
     default:          return { ok: false, errore: 'Azione sconosciuta.' };
   }
