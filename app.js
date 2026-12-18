@@ -844,6 +844,7 @@
   // Il codice amministratore, una volta riconosciuto valido, si cancella dal campo e resta solo in memoria
   // finché la sezione Rilevatori è aperta (serve per le operazioni successive); si perde chiudendo o cambiando sezione.
   var adminRil = '';
+  var codiceDaCopiare = '';   // non viene mai mostrato: serve solo al pulsante Copia
   function codiceRil() { return adminRil || $('codiceAdminRil').value; }
 
   function erroreRil(testo) {
@@ -854,6 +855,7 @@
 
   function chiudiPannelloRil() {
     adminRil = '';
+    codiceDaCopiare = '';
     $('codiceAdminRil').value = '';
     $('rilPannello').hidden = true;
     $('rilNuovoCodice').hidden = true;
@@ -928,8 +930,12 @@
       if (!adminRil) { adminRil = $('codiceAdminRil').value; $('codiceAdminRil').value = ''; }
       if (op === 'crea' || op === 'rigenera') {
         $('rilNuovoMsg').textContent = (op === 'crea' ? 'Rilevatore creato: ' : 'Nuovo codice impostato per ') + (x ? x.nome : $('rilNome').value.trim()) + '.';
+        codiceDaCopiare = r.codice || '';
+        $('rilCopia').hidden = !codiceDaCopiare;
+        $('rilCopia').textContent = '📋 Copia il codice';
         $('rilNuovoCodice').hidden = false;
       } else {
+        codiceDaCopiare = '';
         $('rilNuovoCodice').hidden = true;
       }
       if (op === 'crea') { $('rilNome').value = ''; $('rilCodice').value = ''; $('rilScade').value = ''; }
@@ -961,6 +967,23 @@
         li.appendChild(n); li.appendChild(d); el.appendChild(li);
       });
     }).catch(function () { /* l'elenco principale resta usabile */ });
+  }
+
+  function copiaCodice() {
+    if (!codiceDaCopiare) return;
+    var fatto = function () { $('rilCopia').textContent = '✓ Copiato'; };
+    var alternativa = function () {
+      // browser senza accesso agli appunti: copia tramite un campo temporaneo
+      var t = document.createElement('textarea');
+      t.value = codiceDaCopiare;
+      t.style.position = 'fixed'; t.style.opacity = '0';
+      $('impostazioni').appendChild(t);
+      t.select();
+      try { if (document.execCommand('copy')) fatto(); else $('rilCopia').textContent = 'Copia non riuscita: leggilo nel foglio'; } catch (e) { $('rilCopia').textContent = 'Copia non riuscita: leggilo nel foglio'; }
+      t.remove();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(codiceDaCopiare).then(fatto, alternativa);
+    else alternativa();
   }
 
   /* ---------- storico ---------- */
@@ -1385,6 +1408,7 @@
     $('formModifica').addEventListener('submit', salvaModifica);
     $('chiudiGara').addEventListener('click', chiudiGara);
     $('rilMostra').addEventListener('click', function () { caricaRilevatori(false); });
+    $('rilCopia').addEventListener('click', copiaCodice);
     $('rilCrea').addEventListener('click', function () {
       operaRilevatore('crea', null, { nome: $('rilNome').value.trim(), codiceNuovo: $('rilCodice').value.trim(), scade: $('rilScade').value });
     });
