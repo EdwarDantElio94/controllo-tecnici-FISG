@@ -164,7 +164,7 @@
     $('apriImpostazioni').hidden = false;
     $('apriGuida').hidden = false;
     // alla prima entrata su questo dispositivo la guida si apre da sola
-    if (!memo('guidaVista')) { memo('guidaVista', '1'); apriGuida(); }
+    if (!memo('guidaVista2')) { memo('guidaVista2', '1'); apriGuida(); }
     $('accesso').hidden = true;
     $('app').hidden = false;
     $('esci').hidden = false;
