@@ -18,6 +18,8 @@ var API = {
 
 var FOGLIO_RILEVATORI = 'Rilevatori';
 var FOGLIO_STORICO = 'Storico';
+var FOGLIO_STORICO_RIL = 'Storico rilevatori';
+var AZIONI_RILEVATORI = ['Rilevatore creato', 'Codice rigenerato', 'Rilevatore disattivato', 'Rilevatore riattivato', 'Scadenza modificata', 'Rilevatore eliminato'];
 var FOGLIO_CHIUSURE = 'Chiusure';
 var STORICO_MAX_RIGHE = 5000;
 
@@ -54,6 +56,7 @@ function assicuraFogliServizio_(ss) {
   // fogli creati dalla versione precedente: aggiunge la colonna della scadenza
   if (!String(ril.getRange(1, 4).getValue() || '').trim()) ril.getRange(1, 4).setValue('Scade il');
   assicuraFoglio_(ss, FOGLIO_STORICO, ['Data e ora', 'Utente', 'Azione', 'Gara', 'Dettaglio']);
+  assicuraFoglio_(ss, FOGLIO_STORICO_RIL, ['Data e ora', 'Eseguito da', 'Azione', 'Rilevatore', 'Dettaglio']);
   assicuraFoglio_(ss, FOGLIO_CHIUSURE, ['Gara', 'Chiusa il', 'Chiusa da', 'Registrazioni inviate']);
 }
 
@@ -124,6 +127,19 @@ function rilevatoriWeb_(ss, req) {
 }
 
 // Operazioni: crea, rigenera, attiva (attivo: true/false), scadenza, elimina
+// Storico delle operazioni sui rilevatori (codice amministratore)
+function storicoRilevatoriWeb_(ss, req) {
+  var e = erroreAdmin_(req);
+  if (e) return e;
+  var out = righe_(ss, FOGLIO_STORICO_RIL).map(function (r) {
+    return {
+      ora: r[0] instanceof Date ? Utilities.formatDate(r[0], 'Europe/Rome', 'dd/MM/yyyy HH:mm') : String(r[0]),
+      utente: String(r[1]), azione: String(r[2]), rilevatore: String(r[3]), dettaglio: String(r[4])
+    };
+  });
+  return { ok: true, voci: out.slice(-200).reverse(), totale: out.length };
+}
+
 function rilevatoreWeb_(ss, req) {
   var e = erroreAdmin_(req);
   if (e) return e;
@@ -171,7 +187,7 @@ function rilevatoreWeb_(ss, req) {
       var c = nuovoCodice(req.codiceNuovo, 0);
       if (c.errore) return { ok: false, errore: c.errore };
       scriviRiga(sh.getLastRow() + 1, [nome, c.codice, 'SI', dataCella(scadenza)]);
-      registraStorico_(ss, req, 'Rilevatore creato', '', nome + (scadenza ? ' (scade il ' + scadenza + ')' : ''));
+      registraStorico_(ss, req, 'Rilevatore creato', nome, scadenza ? 'scade il ' + scadenza : '', FOGLIO_STORICO_RIL);
       return { ok: true, codice: c.codice, rilevatori: elencoRilevatori_(ss) };
     }
 
@@ -185,28 +201,28 @@ function rilevatoreWeb_(ss, req) {
       if (cr.errore) return { ok: false, errore: cr.errore };
       try { sh.getRange(n, 2).setNumberFormat('@'); } catch (x) { /* estetica */ }
       sh.getRange(n, 2).setValue(cr.codice);
-      registraStorico_(ss, req, 'Codice rigenerato', '', nomeR);
+      registraStorico_(ss, req, 'Codice rigenerato', nomeR, '', FOGLIO_STORICO_RIL);
       return { ok: true, codice: cr.codice, rilevatori: elencoRilevatori_(ss) };
     }
     if (op === 'attiva') {
       var attivo = req.attivo === true;
       if (!attivo && !restaAttivo(function (x, i) { if (i === n) x[2] = 'NO'; return x; })) return { ok: false, errore: 'Deve restare almeno un codice attivo (non scaduto).' };
       sh.getRange(n, 3).setValue(attivo ? 'SI' : 'NO');
-      registraStorico_(ss, req, attivo ? 'Rilevatore riattivato' : 'Rilevatore disattivato', '', nomeR);
+      registraStorico_(ss, req, attivo ? 'Rilevatore riattivato' : 'Rilevatore disattivato', nomeR, '', FOGLIO_STORICO_RIL);
       return { ok: true, rilevatori: elencoRilevatori_(ss) };
     }
     if (op === 'scadenza') {
       if (!restaAttivo(function (x, i) { if (i === n) x[3] = scadenza; return x; })) return { ok: false, errore: 'Con questa scadenza non resterebbe nessun codice attivo.' };
       try { sh.getRange(n, 4).setNumberFormat('dd/MM/yyyy'); } catch (x) { /* estetica */ }
       sh.getRange(n, 4).setValue(dataCella(scadenza));
-      registraStorico_(ss, req, 'Scadenza modificata', '', nomeR + ': ' + (scadenza || 'nessuna scadenza'));
+      registraStorico_(ss, req, 'Scadenza modificata', nomeR, scadenza ? 'scade il ' + scadenza : 'nessuna scadenza', FOGLIO_STORICO_RIL);
       return { ok: true, rilevatori: elencoRilevatori_(ss) };
     }
     if (op === 'elimina') {
       if (riga_attiva_(r)) return { ok: false, errore: 'Disattiva il rilevatore prima di eliminarlo.' };
       if (!restaAttivo(function (x, i) { return i === n ? ['', '', 'NO', ''] : x; })) return { ok: false, errore: 'Deve restare almeno un codice attivo (non scaduto).' };
       sh.deleteRow(n);
-      registraStorico_(ss, req, 'Rilevatore eliminato', '', nomeR);
+      registraStorico_(ss, req, 'Rilevatore eliminato', nomeR, '', FOGLIO_STORICO_RIL);
       return { ok: true, rilevatori: elencoRilevatori_(ss) };
     }
     return { ok: false, errore: 'Operazione non riconosciuta.' };
@@ -219,9 +235,10 @@ function nomeUtente_(req) {
   return UTENTE_NOME || pulisciTesto_(req && req.rilevatore, 60) || 'codice condiviso';
 }
 
-function registraStorico_(ss, req, azione, gara, dettaglio) {
+function registraStorico_(ss, req, azione, gara, dettaglio, foglio) {
   try {
-    var sh = assicuraFoglio_(ss, FOGLIO_STORICO, ['Data e ora', 'Utente', 'Azione', 'Gara', 'Dettaglio']);
+    var nome = foglio || FOGLIO_STORICO;
+    var sh = assicuraFoglio_(ss, nome, nome === FOGLIO_STORICO_RIL ? ['Data e ora', 'Eseguito da', 'Azione', 'Rilevatore', 'Dettaglio'] : ['Data e ora', 'Utente', 'Azione', 'Gara', 'Dettaglio']);
     sh.appendRow([new Date(), nomeUtente_(req), azione, pulisciTesto_(gara, 200), pulisciTesto_(dettaglio, 300)]);
     if (sh.getLastRow() > STORICO_MAX_RIGHE) sh.deleteRows(2, 500);
   } catch (e) { /* lo storico non deve mai bloccare l'operazione */ }
@@ -325,6 +342,7 @@ function gestisci_(req) {
     case 'chiudi':    return chiudiWeb_(ss, req);
     case 'storico':   return storicoWeb_(ss, req);
     case 'rilevatori': return rilevatoriWeb_(ss, req);
+    case 'storicoRil': return storicoRilevatoriWeb_(ss, req);
     case 'rilevatore': return rilevatoreWeb_(ss, req);
     case 'aggiorna':  return aggiornaWeb_(req);
     default:          return { ok: false, errore: 'Azione sconosciuta.' };
@@ -550,6 +568,7 @@ function storicoWeb_(ss, req) {
   var gara = req.tutte === true ? '' : parametri_(ss, req).gara;
   var out = [];
   righe_(ss, FOGLIO_STORICO).forEach(function (r) {
+    if (AZIONI_RILEVATORI.indexOf(String(r[2])) >= 0) return;   // hanno uno storico a parte
     if (gara && String(r[3]) !== gara) return;
     out.push({
       ora: r[0] instanceof Date ? Utilities.formatDate(r[0], 'Europe/Rome', 'dd/MM/yyyy HH:mm') : String(r[0]),

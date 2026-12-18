@@ -20,6 +20,7 @@
   };
   var DIMENSIONI = { normale: '100%', grande: '118%', enorme: '135%' };
   var impostazioni = JSON.parse(JSON.stringify(PREDEFINITE));
+  var bozza = null;   // modifiche in corso nella finestra Impostazioni: si applicano solo con OK
 
   function caricaImpostazioni() {
     try {
@@ -852,6 +853,7 @@
     $('rilNuovoCodice').hidden = true;
     $('rilNuovoValore').textContent = '';
     $('elencoRilevatori').textContent = '';
+    $('elencoStoricoRil').textContent = '';
     erroreRil('');
   }
 
@@ -917,6 +919,7 @@
       }
       if (op === 'crea') { $('rilNome').value = ''; $('rilCodice').value = ''; $('rilScade').value = ''; }
       mostraRilevatori(r.rilevatori);
+      caricaStoricoRilevatori();
     }).catch(function (e) { erroreRil(e.message); });
   }
 
@@ -925,7 +928,24 @@
     return api('rilevatori', { codiceAdmin: $('codiceAdminRil').value }).then(function (r) {
       if (!r.ok) { if (!silenzioso) { erroreRil(r.errore || 'Elenco non disponibile.'); $('rilPannello').hidden = true; } return; }
       mostraRilevatori(r.rilevatori);
+      caricaStoricoRilevatori();
     }).catch(function (e) { erroreRil(e.message); });
+  }
+
+  function caricaStoricoRilevatori() {
+    var el = $('elencoStoricoRil');
+    return api('storicoRil', { codiceAdmin: $('codiceAdminRil').value }).then(function (r) {
+      el.textContent = '';
+      if (!r.ok) return;
+      if (!r.voci.length) { var v = document.createElement('li'); v.textContent = 'Nessuna operazione registrata.'; el.appendChild(v); return; }
+      r.voci.forEach(function (x) {
+        var li = document.createElement('li');
+        var n = document.createElement('div'); n.className = 'nome'; n.textContent = x.azione + ' — ' + x.rilevatore;
+        var d = document.createElement('div'); d.className = 'dettaglio';
+        d.textContent = [x.ora, 'da ' + x.utente, x.dettaglio].filter(Boolean).join(' · ');
+        li.appendChild(n); li.appendChild(d); el.appendChild(li);
+      });
+    }).catch(function () { /* l'elenco principale resta usabile */ });
   }
 
   function copiaCodice() {
@@ -1090,7 +1110,7 @@
       occupato(false, bottone);
       if (!r.ok) { avviso(r.errore || 'Azzeramento non riuscito.', 6000); return; }
       $('codiceAdminReset').value = '';
-      $('impostazioni').close();
+      chiudiImpostazioni();
       avviso('Registro azzerato: ' + r.eliminate + ' voci eliminate.', 6000);
       caricaRegistro();
     }).catch(function (e) { occupato(false, bottone); avviso(e.message, 6000); });
@@ -1187,7 +1207,7 @@
       var c = document.createElement('input');
       c.type = 'checkbox';
       c.dataset.tipo = t;
-      c.checked = !impostazioni.tipi || impostazioni.tipi.indexOf(t) >= 0;
+      c.checked = !bozza.tipi || bozza.tipi.indexOf(t) >= 0;
       c.addEventListener('change', cambiaFiltroTipi);
       l.appendChild(c);
       l.appendChild(document.createTextNode(' ' + (t || 'Tipo non noto')));
@@ -1198,9 +1218,7 @@
   function cambiaFiltroTipi() {
     var spunte = Array.prototype.slice.call($('filtroTipi').querySelectorAll('input'));
     var attivi = spunte.filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.tipo; });
-    impostazioni.tipi = attivi.length === spunte.length ? null : attivi;
-    salvaImpostazioni();
-    aggiornaElencoGare();
+    bozza.tipi = attivi.length === spunte.length ? null : attivi;
   }
 
   function aggiornaElencoGare() {
@@ -1218,7 +1236,7 @@
 
   function aggiornaSegmentoTesto() {
     Array.prototype.forEach.call($('dimensioneTesto').children, function (b) {
-      b.setAttribute('aria-checked', b.dataset.testo === impostazioni.testo ? 'true' : 'false');
+      b.setAttribute('aria-checked', b.dataset.testo === bozza.testo ? 'true' : 'false');
     });
   }
 
@@ -1228,44 +1246,67 @@
     if (d.showModal) d.showModal(); else d.setAttribute('open', '');
   }
 
-  function apriImpostazioni() {
-    Array.prototype.forEach.call(document.querySelectorAll('[data-mantieni]'), function (c) {
-      c.checked = !!impostazioni.mantieni[c.dataset.mantieni];
+  function mostraSezione(nome) {
+    Array.prototype.forEach.call(document.querySelectorAll('.imp-menu button'), function (b) {
+      b.setAttribute('aria-selected', b.dataset.sez === nome ? 'true' : 'false');
     });
-    $('nascondiGare').value = String(impostazioni.nascondiGiorni);
+    Array.prototype.forEach.call(document.querySelectorAll('.imp-sez'), function (sez) {
+      sez.hidden = sez.dataset.sez !== nome;
+    });
+    $('formImpostazioni').querySelector('.imp-pagine').scrollTop = 0;
+    if (nome === 'storico') mostraStorico(false);
+  }
+
+  function chiudiImpostazioni() {
+    var d = $('impostazioni');
+    if (d.close) d.close(); else d.removeAttribute('open');
+  }
+
+  function apriImpostazioni() {
+    bozza = JSON.parse(JSON.stringify(impostazioni));
+    Array.prototype.forEach.call(document.querySelectorAll('[data-mantieni]'), function (c) {
+      c.checked = !!bozza.mantieni[c.dataset.mantieni];
+    });
+    $('nascondiGare').value = String(bozza.nascondiGiorni);
     aggiornaSegmentoTesto();
     riempiFiltroTipi();
     $('azzeraRegistro').disabled = !!stato.chiusa;
-    mostraStorico(false);
+    mostraSezione('generale');
     var d = $('impostazioni');
     if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  }
+
+  // OK: applica e salva; Annulla / ✕ / Esc: scarta
+  function confermaImpostazioni() {
+    impostazioni = bozza;
+    bozza = null;
+    salvaImpostazioni();
+    applicaDimensioneTesto();
+    aggiornaElencoGare();
+    chiudiImpostazioni();
+    avviso('Modifiche salvate');
   }
 
   function collegaImpostazioni() {
     $('apriImpostazioni').addEventListener('click', apriImpostazioni);
     $('apriGuida').addEventListener('click', apriGuida);
-    $('salvaImpostazioni').addEventListener('click', function () {
-      salvaImpostazioni();
-      var d = $('impostazioni');
-      if (d.close) d.close(); else d.removeAttribute('open');
-      avviso('Modifiche salvate');
+    $('salvaImpostazioni').addEventListener('click', confermaImpostazioni);
+    $('annullaImpostazioni').addEventListener('click', chiudiImpostazioni);
+    $('impChiudi').addEventListener('click', chiudiImpostazioni);
+    $('impostazioni').addEventListener('close', function () { bozza = null; });
+    Array.prototype.forEach.call(document.querySelectorAll('.imp-menu button'), function (b) {
+      b.addEventListener('click', function () { mostraSezione(b.dataset.sez); });
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-mantieni]'), function (c) {
-      c.addEventListener('change', function () { impostazioni.mantieni[c.dataset.mantieni] = c.checked; salvaImpostazioni(); });
+      c.addEventListener('change', function () { bozza.mantieni[c.dataset.mantieni] = c.checked; });
     });
     Array.prototype.forEach.call($('dimensioneTesto').children, function (b) {
       b.addEventListener('click', function () {
-        impostazioni.testo = b.dataset.testo;
-        salvaImpostazioni();
-        applicaDimensioneTesto();
+        bozza.testo = b.dataset.testo;
         aggiornaSegmentoTesto();
       });
     });
-    $('nascondiGare').addEventListener('change', function () {
-      impostazioni.nascondiGiorni = Number(this.value);
-      salvaImpostazioni();
-      aggiornaElencoGare();
-    });
+    $('nascondiGare').addEventListener('change', function () { bozza.nascondiGiorni = Number(this.value); });
   }
 
   /* ---------- eventi ---------- */

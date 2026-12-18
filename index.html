@@ -171,91 +171,113 @@
   </main>
 
   <dialog id="impostazioni" aria-labelledby="titoloImpostazioni">
-    <form method="dialog" class="impostazioni-corpo">
-      <div class="riga">
+    <form method="dialog" class="imp-finestra" id="formImpostazioni">
+      <div class="imp-testata">
         <h2 id="titoloImpostazioni">Impostazioni</h2>
-        <button class="secondario" value="chiudi">Chiudi</button>
+        <button type="button" id="impChiudi" class="imp-x" aria-label="Chiudi senza salvare" title="Chiudi senza salvare">✕</button>
       </div>
-      <p class="nota">Valgono solo per questo dispositivo e si salvano nel browser.</p>
 
-      <fieldset>
-        <legend>Dopo la registrazione</legend>
-        <p class="nota">Cosa resta compilato per il tecnico successivo (il nome del tecnico si azzera sempre).</p>
-        <label class="spunta"><input type="checkbox" data-mantieni="disciplina"> Disciplina</label>
-        <label class="spunta"><input type="checkbox" data-mantieni="fascia"> Fascia</label>
-        <label class="spunta"><input type="checkbox" data-mantieni="categoria"> Categoria</label>
-        <label class="spunta"><input type="checkbox" data-mantieni="atleta"> Atleta</label>
-        <label class="spunta"><input type="checkbox" data-mantieni="delega"> Delega</label>
-        <label class="spunta"><input type="checkbox" data-mantieni="nota"> Nota</label>
-      </fieldset>
+      <div class="imp-corpo">
+        <nav class="imp-menu" role="tablist" aria-label="Sezioni delle impostazioni">
+          <button type="button" role="tab" data-sez="generale" aria-selected="true">Generale</button>
+          <button type="button" role="tab" data-sez="gare" aria-selected="false">Gare</button>
+          <button type="button" role="tab" data-sez="rilevatori" aria-selected="false">Rilevatori</button>
+          <button type="button" role="tab" data-sez="storico" aria-selected="false">Storico</button>
+          <button type="button" role="tab" data-sez="avanzate" aria-selected="false">Avanzate</button>
+        </nav>
 
-      <fieldset>
-        <legend>Dimensione del testo</legend>
-        <div class="segmenti" id="dimensioneTesto" role="radiogroup" aria-label="Dimensione del testo">
-          <button type="button" role="radio" aria-checked="false" data-testo="normale">Normale</button>
-          <button type="button" role="radio" aria-checked="false" data-testo="grande">Grande</button>
-          <button type="button" role="radio" aria-checked="false" data-testo="enorme">Molto grande</button>
+        <div class="imp-pagine">
+          <section class="imp-sez" data-sez="generale" role="tabpanel">
+            <div class="imp-intro">
+              <span class="imp-icona" aria-hidden="true">⚙️</span>
+              <span>Opzioni generali per l'utilizzo dell'app. Valgono solo per questo dispositivo e si salvano nel browser con OK.</span>
+            </div>
+            <h3 class="imp-gruppo">Dopo la registrazione</h3>
+            <p class="nota">Cosa resta compilato per il tecnico successivo (il nome del tecnico si azzera sempre).</p>
+            <label class="spunta"><input type="checkbox" data-mantieni="disciplina"> Disciplina</label>
+            <label class="spunta"><input type="checkbox" data-mantieni="fascia"> Fascia</label>
+            <label class="spunta"><input type="checkbox" data-mantieni="categoria"> Categoria</label>
+            <label class="spunta"><input type="checkbox" data-mantieni="atleta"> Atleta</label>
+            <label class="spunta"><input type="checkbox" data-mantieni="delega"> Delega</label>
+            <label class="spunta"><input type="checkbox" data-mantieni="nota"> Nota</label>
+
+            <h3 class="imp-gruppo">Dimensione del testo</h3>
+            <div class="segmenti" id="dimensioneTesto" role="radiogroup" aria-label="Dimensione del testo">
+              <button type="button" role="radio" aria-checked="false" data-testo="normale">Normale</button>
+              <button type="button" role="radio" aria-checked="false" data-testo="grande">Grande</button>
+              <button type="button" role="radio" aria-checked="false" data-testo="enorme">Molto grande</button>
+            </div>
+          </section>
+
+          <section class="imp-sez" data-sez="gare" role="tabpanel" hidden>
+            <h3 class="imp-gruppo">Gare da mostrare</h3>
+            <label for="nascondiGare">Nascondi le gare concluse da più di</label>
+            <select id="nascondiGare">
+              <option value="0">Mostra tutte</option>
+              <option value="1">1 giorno</option>
+              <option value="7">7 giorni</option>
+              <option value="30">30 giorni</option>
+              <option value="90">90 giorni</option>
+            </select>
+            <span class="etichetta">Tipo di gara</span>
+            <div id="filtroTipi" class="spunte"></div>
+          </section>
+
+          <section class="imp-sez" data-sez="rilevatori" role="tabpanel" hidden>
+            <h3 class="imp-gruppo">Rilevatori</h3>
+            <p class="nota">Codici personali di accesso: aggiungi, disattiva, rigenera o imposta una scadenza. Serve il codice amministratore. I codici restano anche nel foglio "Rilevatori". Queste azioni hanno effetto subito, senza OK.</p>
+            <label for="codiceAdminRil">Codice amministratore</label>
+            <input id="codiceAdminRil" type="password" autocomplete="off">
+            <button type="button" id="rilMostra" class="secondario grande">Mostra i rilevatori</button>
+            <p id="rilErrore" class="errore" role="alert" hidden></p>
+            <div id="rilPannello" hidden>
+              <div id="rilNuovoCodice" class="nuovo-codice" hidden>
+                <div>Codice di <strong id="rilNuovoNome"></strong>:</div>
+                <code id="rilNuovoValore"></code>
+                <button type="button" id="rilCopia" class="secondario">Copia</button>
+                <p class="nota">Mostrato ora; resta comunque scritto nel foglio "Rilevatori".</p>
+              </div>
+              <ul id="elencoRilevatori" class="elenco"></ul>
+
+              <h3 class="imp-gruppo">Nuovo rilevatore</h3>
+              <label for="rilNome">Nome e cognome</label>
+              <input id="rilNome" type="text" maxlength="60" autocomplete="off">
+              <label for="rilCodice">Codice (facoltativo: se vuoto lo genero io)</label>
+              <input id="rilCodice" type="text" maxlength="40" autocomplete="off">
+              <label for="rilScade">Scade il (facoltativo)</label>
+              <input id="rilScade" type="date">
+              <button type="button" id="rilCrea" class="primario grande">Crea rilevatore</button>
+
+              <h3 class="imp-gruppo">Storico dei rilevatori</h3>
+              <p class="nota">Creazioni, nuovi codici, disattivazioni, scadenze ed eliminazioni (senza i codici).</p>
+              <ul id="elencoStoricoRil" class="elenco storico"></ul>
+            </div>
+          </section>
+
+          <section class="imp-sez" data-sez="storico" role="tabpanel" hidden>
+            <h3 class="imp-gruppo">Storico delle operazioni</h3>
+            <p class="nota">Chi ha registrato, modificato, eliminato, chiuso o inviato, e quando.</p>
+            <div class="riga coppia">
+              <button type="button" id="storicoGara" class="secondario">Questa gara</button>
+              <button type="button" id="storicoTutte" class="secondario">Tutte le gare</button>
+            </div>
+            <ul id="elencoStorico" class="elenco storico"></ul>
+          </section>
+
+          <section class="imp-sez" data-sez="avanzate" role="tabpanel" hidden>
+            <h3 class="imp-gruppo pericolo-titolo">Azzera il registro</h3>
+            <p class="nota">Elimina definitivamente tutte le registrazioni della gara selezionata. Serve il codice amministratore.</p>
+            <label for="codiceAdminReset">Codice amministratore</label>
+            <input id="codiceAdminReset" type="password" autocomplete="off">
+            <button type="button" id="azzeraRegistro" class="secondario grande pericolo">Azzera il registro di questa gara</button>
+          </section>
         </div>
-      </fieldset>
+      </div>
 
-      <fieldset>
-        <legend>Gare da mostrare</legend>
-        <label for="nascondiGare">Nascondi le gare concluse da più di</label>
-        <select id="nascondiGare">
-          <option value="0">Mostra tutte</option>
-          <option value="1">1 giorno</option>
-          <option value="7">7 giorni</option>
-          <option value="30">30 giorni</option>
-          <option value="90">90 giorni</option>
-        </select>
-        <span class="etichetta">Tipo di gara</span>
-        <div id="filtroTipi" class="spunte"></div>
-      </fieldset>
-      <fieldset>
-        <legend>Rilevatori</legend>
-        <p class="nota">Codici personali di accesso: aggiungi, disattiva, rigenera o imposta una scadenza. Serve il codice amministratore. I codici restano anche nel foglio "Rilevatori".</p>
-        <label for="codiceAdminRil">Codice amministratore</label>
-        <input id="codiceAdminRil" type="password" autocomplete="off">
-        <button type="button" id="rilMostra" class="secondario grande">Mostra i rilevatori</button>
-        <p id="rilErrore" class="errore" role="alert" hidden></p>
-        <div id="rilPannello" hidden>
-          <div id="rilNuovoCodice" class="nuovo-codice" hidden>
-            <div>Codice di <strong id="rilNuovoNome"></strong>:</div>
-            <code id="rilNuovoValore"></code>
-            <button type="button" id="rilCopia" class="secondario">Copia</button>
-            <p class="nota">Mostrato ora; resta comunque scritto nel foglio "Rilevatori".</p>
-          </div>
-          <ul id="elencoRilevatori" class="elenco"></ul>
-          <h3 class="sotto-titolo">Nuovo rilevatore</h3>
-          <label for="rilNome">Nome e cognome</label>
-          <input id="rilNome" type="text" maxlength="60" autocomplete="off">
-          <label for="rilCodice">Codice (facoltativo: se vuoto lo genero io)</label>
-          <input id="rilCodice" type="text" maxlength="40" autocomplete="off">
-          <label for="rilScade">Scade il (facoltativo)</label>
-          <input id="rilScade" type="date">
-          <button type="button" id="rilCrea" class="primario grande">Crea rilevatore</button>
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend>Storico delle operazioni</legend>
-        <p class="nota">Chi ha registrato, modificato, eliminato, chiuso o inviato, e quando.</p>
-        <div class="riga coppia">
-          <button type="button" id="storicoGara" class="secondario">Questa gara</button>
-          <button type="button" id="storicoTutte" class="secondario">Tutte le gare</button>
-        </div>
-        <ul id="elencoStorico" class="elenco storico"></ul>
-      </fieldset>
-
-      <fieldset class="zona-pericolo">
-        <legend>Azzera il registro</legend>
-        <p class="nota">Elimina definitivamente tutte le registrazioni della gara selezionata. Serve il codice amministratore.</p>
-        <label for="codiceAdminReset">Codice amministratore</label>
-        <input id="codiceAdminReset" type="password" autocomplete="off">
-        <button type="button" id="azzeraRegistro" class="secondario grande pericolo">Azzera il registro di questa gara</button>
-      </fieldset>
-
-      <button type="button" id="salvaImpostazioni" class="primario grande">Salva</button>
+      <div class="imp-piede">
+        <button type="button" id="salvaImpostazioni" class="primario">OK</button>
+        <button type="button" id="annullaImpostazioni" class="secondario">Annulla</button>
+      </div>
     </form>
   </dialog>
 

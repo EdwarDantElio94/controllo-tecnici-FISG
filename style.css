@@ -220,12 +220,7 @@ input[type=email]:focus-visible { outline: 3px solid var(--focus); outline-offse
   #formAccesso button { margin-top: 14px; }
 }
 
-/* impostazioni */
-dialog#impostazioni {
-  width: min(92vw, 520px); max-height: 90vh; padding: 0; border: 1px solid var(--bordo); border-radius: var(--raggio);
-  background: var(--scheda); color: var(--testo); box-shadow: 0 12px 40px rgba(0,0,0,.35);
-}
-dialog#impostazioni::backdrop { background: rgba(0,0,0,.5); }
+/* impostazioni: vedi in fondo (stile a sezioni) */
 .impostazioni-corpo { padding: 14px; }
 .impostazioni-corpo fieldset { border: 1px solid var(--bordo); border-radius: 10px; margin: 12px 0 0; padding: 8px 12px 12px; }
 .impostazioni-corpo legend { font-weight: 700; padding: 0 6px; }
@@ -315,8 +310,6 @@ input[readonly] { opacity: .75; }
 
 #garaInfo a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 #garaInfo a:hover { color: var(--primario); }
-dialog#impostazioni .zona-pericolo { border-color: var(--ko); }
-dialog#impostazioni .zona-pericolo legend { color: var(--ko); }
 
 /* guida rapida */
 dialog#guida {
@@ -345,3 +338,52 @@ dialog#guida::backdrop { background: rgba(0,0,0,.5); }
 .stato-ril { margin-left: 8px; padding: 1px 8px; border-radius: 10px; font-size: .78rem; font-weight: 600; }
 .stato-ril.attivo { background: var(--ok-sf); color: var(--ok); }
 .stato-ril.spento { background: var(--ko-sf); color: var(--ko); }
+
+/* finestra Impostazioni a sezioni (stile Excel) */
+dialog#impostazioni {
+  width: min(94vw, 860px); height: min(88vh, 620px); padding: 0; border: 1px solid var(--bordo); border-radius: 10px;
+  background: var(--scheda); color: var(--testo); box-shadow: 0 12px 40px rgba(0,0,0,.4); overflow: hidden;
+}
+dialog#impostazioni[open] { display: flex; flex-direction: column; }
+dialog#impostazioni::backdrop { background: rgba(0,0,0,.5); }
+.imp-finestra { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.imp-testata { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--bordo); }
+.imp-testata h2 { margin: 0; font-size: 1rem; }
+.imp-x { min-height: 32px; width: 32px; padding: 0; border: 0; background: transparent; color: inherit; font-size: 1.1rem; border-radius: 6px; }
+.imp-x:hover { background: var(--ko-sf); color: var(--ko); }
+.imp-corpo { display: flex; flex: 1; min-height: 0; }
+.imp-menu { flex: none; width: 210px; padding: 10px; border-right: 1px solid var(--bordo); display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+.imp-menu button {
+  text-align: left; min-height: 40px; padding: 6px 12px; border: 2px solid transparent; border-radius: 6px;
+  background: transparent; color: inherit; font: inherit;
+}
+.imp-menu button:hover { background: var(--sfondo); }
+.imp-menu button[aria-selected="true"] { background: var(--sfondo); border-color: var(--primario); font-weight: 700; }
+.imp-pagine { flex: 1; min-width: 0; overflow-y: auto; padding: 14px 20px 20px; }
+.imp-intro { display: flex; gap: 12px; align-items: center; margin-bottom: 4px; }
+.imp-icona { font-size: 1.8rem; line-height: 1; }
+.imp-gruppo { margin: 18px 0 8px; padding-bottom: 4px; font-size: .95rem; font-weight: 700; border-bottom: 1px solid var(--bordo); }
+.imp-gruppo:first-child { margin-top: 0; }
+.imp-gruppo.pericolo-titolo { color: var(--ko); border-bottom-color: var(--ko); }
+.imp-pagine .grande { margin-top: 14px; }
+.imp-pagine label:not(.spunta) { display: block; margin-top: 10px; font-weight: 600; }
+.imp-pagine .spunta { display: flex; margin-top: 8px; }
+.imp-piede { display: flex; justify-content: flex-end; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--bordo); }
+.imp-piede button { min-width: 110px; min-height: 40px; }
+/* campi data come gli altri campi (niente sovrapposizione con il pulsante sotto) */
+input[type=date] {
+  display: block; width: 100%; min-height: 48px; padding: 10px 12px; font: inherit; color: var(--testo);
+  background: var(--scheda); border: 1px solid var(--bordo); border-radius: 10px; color-scheme: light dark;
+}
+.elenco li.rilevatore input[type=date] { display: inline-block; width: auto; min-height: 34px; padding: 2px 6px; border-radius: 8px; }
+@media (max-width: 700px) {
+  dialog#impostazioni { width: 100vw; max-width: 100vw; height: 92vh; border-radius: 10px 10px 0 0; margin: auto 0 0; }
+  .imp-corpo { flex-direction: column; }
+  .imp-menu { flex-direction: row; width: auto; border-right: 0; border-bottom: 1px solid var(--bordo); overflow-x: auto; overflow-y: hidden; padding: 8px; }
+  .imp-menu button { flex: none; min-height: 38px; padding: 4px 14px; }
+  .imp-pagine { padding: 12px 14px 16px; }
+}
+@media (min-width: 1100px) {
+  input[type=date] { min-height: 40px; padding: 6px 10px; }
+  .elenco li.rilevatore input[type=date] { min-height: 34px; }
+}
