@@ -118,6 +118,15 @@
         $('erroreAccesso').hidden = false;
         return;
       }
+      if (!r.dati || !Array.isArray(r.dati.gare)) {
+        // il servizio risponde "ok" ma senza i dati: quasi sempre Api.gs non aggiornato o distribuzione vecchia
+        stato.codice = '';
+        $('accesso').hidden = false;
+        $('erroreAccesso').textContent = 'Risposta inattesa dal servizio (campi ricevuti: ' + Object.keys(r).join(', ') +
+          '). Controlla che Api.gs sia aggiornato e che la distribuzione sia una "Nuova versione".';
+        $('erroreAccesso').hidden = false;
+        return;
+      }
       memo('codice', codice);
       stato.dati = r.dati;
       stato.utente = r.utente || '';
@@ -241,6 +250,7 @@
   }
 
   function garaCorrente() {
+    if (!stato.dati) return null;
     return stato.dati.gare.filter(function (g) { return g.nome === stato.gara; })[0] || null;
   }
 
