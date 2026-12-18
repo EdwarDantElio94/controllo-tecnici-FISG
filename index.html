@@ -231,11 +231,9 @@
             <button type="button" id="rilMostra" class="secondario grande">Mostra i rilevatori</button>
             <p id="rilErrore" class="errore" role="alert" hidden></p>
             <div id="rilPannello" hidden>
-              <div id="rilNuovoCodice" class="nuovo-codice" hidden>
-                <div>Codice di <strong id="rilNuovoNome"></strong>:</div>
-                <code id="rilNuovoValore"></code>
-                <button type="button" id="rilCopia" class="secondario">Copia</button>
-                <p class="nota">Mostrato ora; resta comunque scritto nel foglio "Rilevatori".</p>
+              <div id="rilNuovoCodice" class="nuovo-codice" role="status" hidden>
+                <strong id="rilNuovoMsg"></strong>
+                <p class="nota">Per sicurezza il codice non viene mostrato qui: lo trovi nel foglio "Rilevatori".</p>
               </div>
               <ul id="elencoRilevatori" class="elenco"></ul>
 
@@ -243,7 +241,7 @@
               <label for="rilNome">Nome e cognome</label>
               <input id="rilNome" type="text" maxlength="60" autocomplete="off">
               <label for="rilCodice">Codice (facoltativo: se vuoto lo genero io)</label>
-              <input id="rilCodice" type="text" maxlength="40" autocomplete="off">
+              <input id="rilCodice" type="password" maxlength="40" autocomplete="new-password">
               <label for="rilScade">Scade il (facoltativo)</label>
               <input id="rilScade" type="date">
               <button type="button" id="rilCrea" class="primario grande">Crea rilevatore</button>

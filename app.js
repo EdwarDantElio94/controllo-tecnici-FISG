@@ -857,7 +857,6 @@
     $('codiceAdminRil').value = '';
     $('rilPannello').hidden = true;
     $('rilNuovoCodice').hidden = true;
-    $('rilNuovoValore').textContent = '';
     $('elencoRilevatori').textContent = '';
     $('elencoStoricoRil').textContent = '';
     erroreRil('');
@@ -927,9 +926,8 @@
         return;
       }
       if (!adminRil) { adminRil = $('codiceAdminRil').value; $('codiceAdminRil').value = ''; }
-      if (r.codice) {
-        $('rilNuovoNome').textContent = x ? x.nome : $('rilNome').value.trim();
-        $('rilNuovoValore').textContent = r.codice;
+      if (op === 'crea' || op === 'rigenera') {
+        $('rilNuovoMsg').textContent = (op === 'crea' ? 'Rilevatore creato: ' : 'Nuovo codice impostato per ') + (x ? x.nome : $('rilNome').value.trim()) + '.';
         $('rilNuovoCodice').hidden = false;
       } else {
         $('rilNuovoCodice').hidden = true;
@@ -963,13 +961,6 @@
         li.appendChild(n); li.appendChild(d); el.appendChild(li);
       });
     }).catch(function () { /* l'elenco principale resta usabile */ });
-  }
-
-  function copiaCodice() {
-    var t = $('rilNuovoValore').textContent;
-    try {
-      navigator.clipboard.writeText(t).then(function () { $('rilCopia').textContent = 'Copiato ✓'; setTimeout(function () { $('rilCopia').textContent = 'Copia'; }, 2000); });
-    } catch (e) { /* si può selezionare il codice a mano */ }
   }
 
   /* ---------- storico ---------- */
@@ -1397,7 +1388,6 @@
     $('rilCrea').addEventListener('click', function () {
       operaRilevatore('crea', null, { nome: $('rilNome').value.trim(), codiceNuovo: $('rilCodice').value.trim(), scade: $('rilScade').value });
     });
-    $('rilCopia').addEventListener('click', copiaCodice);
     $('impostazioni').addEventListener('close', chiudiPannelloRil);
     $('esportaCsv').addEventListener('click', esportaCsv);
     $('stampaPdf').addEventListener('click', stampaPdf);

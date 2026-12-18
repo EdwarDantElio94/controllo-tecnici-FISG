@@ -188,7 +188,7 @@ function rilevatoreWeb_(ss, req) {
       if (c.errore) return { ok: false, errore: c.errore };
       scriviRiga(sh.getLastRow() + 1, [nome, c.codice, 'SI', dataCella(scadenza)]);
       registraStorico_(ss, req, 'Rilevatore creato', nome, scadenza ? 'scade il ' + scadenza : '', FOGLIO_STORICO_RIL);
-      return { ok: true, codice: c.codice, rilevatori: elencoRilevatori_(ss) };
+      return { ok: true, rilevatori: elencoRilevatori_(ss) };   // il codice non viene mai restituito: si legge nel foglio
     }
 
     var n = Number(req.riga);
@@ -202,7 +202,7 @@ function rilevatoreWeb_(ss, req) {
       try { sh.getRange(n, 2).setNumberFormat('@'); } catch (x) { /* estetica */ }
       sh.getRange(n, 2).setValue(cr.codice);
       registraStorico_(ss, req, 'Codice rigenerato', nomeR, '', FOGLIO_STORICO_RIL);
-      return { ok: true, codice: cr.codice, rilevatori: elencoRilevatori_(ss) };
+      return { ok: true, rilevatori: elencoRilevatori_(ss) };   // il codice non viene mai restituito: si legge nel foglio
     }
     if (op === 'attiva') {
       var attivo = req.attivo === true;
