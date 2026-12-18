@@ -387,3 +387,5 @@ input[type=date] {
   input[type=date] { min-height: 40px; padding: 6px 10px; }
   .elenco li.rilevatore input[type=date] { min-height: 34px; }
 }
+/* pulsante Copia del codice rilevatore: compatto */
+#rilCopia { min-height: 30px; padding: 2px 10px; font-size: .8rem; border-radius: 8px; margin: 6px 0 0; width: auto; }
