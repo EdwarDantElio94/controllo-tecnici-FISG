@@ -841,6 +841,11 @@
 
   /* ---------- gestione rilevatori ---------- */
 
+  // Il codice amministratore, una volta riconosciuto valido, si cancella dal campo e resta solo in memoria
+  // finché la sezione Rilevatori è aperta (serve per le operazioni successive); si perde chiudendo o cambiando sezione.
+  var adminRil = '';
+  function codiceRil() { return adminRil || $('codiceAdminRil').value; }
+
   function erroreRil(testo) {
     var e = $('rilErrore');
     e.textContent = testo || '';
@@ -848,6 +853,7 @@
   }
 
   function chiudiPannelloRil() {
+    adminRil = '';
     $('codiceAdminRil').value = '';
     $('rilPannello').hidden = true;
     $('rilNuovoCodice').hidden = true;
@@ -858,6 +864,11 @@
   }
 
   function mostraRilevatori(lista) {
+    if (!Array.isArray(lista)) {
+      erroreRil('Risposta inattesa dal servizio: probabilmente Api.gs non è aggiornato. Sostituiscilo in Apps Script e crea una nuova versione della distribuzione.');
+      $('rilPannello').hidden = true;
+      return false;
+    }
     var el = $('elencoRilevatori');
     el.textContent = '';
     $('rilPannello').hidden = false;
@@ -901,15 +912,21 @@
       li.appendChild(n); li.appendChild(az);
       el.appendChild(li);
     });
+    return true;
   }
 
   // un'operazione sull'elenco dei rilevatori (serve il codice amministratore)
   function operaRilevatore(op, x, extra) {
     erroreRil('');
-    var corpo = Object.assign({ op: op, codiceAdmin: $('codiceAdminRil').value }, extra || {});
+    var corpo = Object.assign({ op: op, codiceAdmin: codiceRil() }, extra || {});
     if (x) { corpo.riga = x.riga; corpo.nome = x.nome; }
     return api('rilevatore', corpo).then(function (r) {
-      if (!r.ok) { erroreRil(r.errore || 'Operazione non riuscita.'); caricaRilevatori(true); return; }
+      if (!r.ok) {
+        erroreRil(r.errore || 'Operazione non riuscita.');
+        if (/amministratore/.test(r.errore || '')) { adminRil = ''; $('rilPannello').hidden = true; } else caricaRilevatori(true);
+        return;
+      }
+      if (!adminRil) { adminRil = $('codiceAdminRil').value; $('codiceAdminRil').value = ''; }
       if (r.codice) {
         $('rilNuovoNome').textContent = x ? x.nome : $('rilNome').value.trim();
         $('rilNuovoValore').textContent = r.codice;
@@ -918,23 +935,23 @@
         $('rilNuovoCodice').hidden = true;
       }
       if (op === 'crea') { $('rilNome').value = ''; $('rilCodice').value = ''; $('rilScade').value = ''; }
-      mostraRilevatori(r.rilevatori);
-      caricaStoricoRilevatori();
+      if (mostraRilevatori(r.rilevatori)) caricaStoricoRilevatori();
     }).catch(function (e) { erroreRil(e.message); });
   }
 
   function caricaRilevatori(silenzioso) {
     if (!silenzioso) erroreRil('');
-    return api('rilevatori', { codiceAdmin: $('codiceAdminRil').value }).then(function (r) {
+    return api('rilevatori', { codiceAdmin: codiceRil() }).then(function (r) {
       if (!r.ok) { if (!silenzioso) { erroreRil(r.errore || 'Elenco non disponibile.'); $('rilPannello').hidden = true; } return; }
-      mostraRilevatori(r.rilevatori);
-      caricaStoricoRilevatori();
+      // codice valido: si cancella dal campo
+      if (!adminRil) { adminRil = $('codiceAdminRil').value; $('codiceAdminRil').value = ''; }
+      if (mostraRilevatori(r.rilevatori)) caricaStoricoRilevatori();
     }).catch(function (e) { erroreRil(e.message); });
   }
 
   function caricaStoricoRilevatori() {
     var el = $('elencoStoricoRil');
-    return api('storicoRil', { codiceAdmin: $('codiceAdminRil').value }).then(function (r) {
+    return api('storicoRil', { codiceAdmin: codiceRil() }).then(function (r) {
       el.textContent = '';
       if (!r.ok) return;
       if (!r.voci.length) { var v = document.createElement('li'); v.textContent = 'Nessuna operazione registrata.'; el.appendChild(v); return; }
@@ -1247,6 +1264,7 @@
   }
 
   function mostraSezione(nome) {
+    if (nome !== 'rilevatori') chiudiPannelloRil();
     Array.prototype.forEach.call(document.querySelectorAll('.imp-menu button'), function (b) {
       b.setAttribute('aria-selected', b.dataset.sez === nome ? 'true' : 'false');
     });
