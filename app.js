@@ -260,6 +260,7 @@
     box.textContent = '';
     if (!g) return;
     var testo = [periodo(g), g.tipo ? 'Tipo: ' + g.tipo : 'Tipo non noto', g.luogo].filter(Boolean).join(' · ');
+    box.title = testo;
     if (/^\d+$/.test(g.id || '')) {
       // la scritta apre la pagina della gara sul sito FISG
       var a = document.createElement('a');
