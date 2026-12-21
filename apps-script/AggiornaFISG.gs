@@ -736,7 +736,7 @@ function variazioniGare_(vecchie, nuove) {
   function chiave(r) { return r[3] ? 'id' + String(r[3]) : 'n' + chiaveNome_(senzaData(r[0])) + '|' + dataBreve_(r[1]); }
   function descr(r) {
     var date = [dataBreve_(r[1]), dataBreve_(r[5])].filter(Boolean).join(' – ');
-    return [date, r[2] ? 'Tipo: ' + r[2] : '', r[4]].filter(Boolean).join(' · ');
+    return [date, r[2] ? 'Tipo: ' + r[2] : '', r[4], r[3] ? 'Id FISG ' + r[3] : ''].filter(Boolean).join(' · ');
   }
   var vec = {}, nuo = {};
   vecchie.forEach(function (r) { if (String(r[0] || '').trim()) vec[chiave(r)] = r; });
