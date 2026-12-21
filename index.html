@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#1f3a5f">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icone/icona-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icone/icona-192.png">
   <title>Controllo tecnici FISG</title>
   <script>
     /* Applica subito il tema scelto, per evitare il lampo di colore all'apertura */
@@ -381,11 +384,14 @@
     <a href="https://www.fisg.it/calendario-artistico/" target="_blank" rel="noopener">calendario gare</a> ·
     <a href="https://www.fisg.it/wp-content/uploads/2019/09/Patt.-Figura-C.N.A..pdf" target="_blank" rel="noopener">qualifiche tecnici - art. 15</a> ·
     <a href="https://www.fisg.it/" target="_blank" rel="noopener">www.fisg.it</a>
-    <span class="versione" title="Versione della pagina">· v18.12-f</span>
+    <span class="versione" title="Versione della pagina">· v18.13</span>
   </footer>
 
   <div id="avviso" class="avviso" role="status" aria-live="polite" hidden><span id="avvisoTesto"></span><button id="avvisoAzione" type="button" hidden></button></div>
   <script src="config.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  </script>
   <script src="app.js"></script>
 </body>
 </html>
