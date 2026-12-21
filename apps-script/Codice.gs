@@ -554,11 +554,18 @@ function inviaMailGara_(ss, gara, destinatarioScelto) {
     var quando = r[0] instanceof Date ? Utilities.formatDate(r[0], 'Europe/Rome', 'dd/MM/yyyy HH:mm') : r[0];
     return [quando, r[1], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12] || 'NO', r[13] || ''];
   };
+  var conta = { v: 0, g: 0, r: 0 };
+  righe.forEach(function (r) {
+    var e = String(r[10] || '');
+    if (e.indexOf('🟢') === 0) conta.v++; else if (e.indexOf('🟡') === 0) conta.g++; else if (e.indexOf('🔴') === 0) conta.r++;
+  });
+  var riepilogo = 'Esiti: 🟢 ' + conta.v + ' validi · 🟡 ' + conta.g + ' da verificare · 🔴 ' + conta.r + ' non validi';
   var stile = 'border:1px solid #999;padding:4px 8px;font-size:13px;';
   var html = '<h3>Registro tecnici - ' + esc(gara) + '</h3>' +
     '<p><b>Data:</b> ' + esc(data) + '<br><b>Tipo:</b> ' + esc(info[2]) + '<br><b>Luogo:</b> ' + esc(info[4]) +
     (info[3] ? '<br><b>Id FISG:</b> ' + esc(info[3]) + ' (https://www.fisg.it/competition/?id=' + esc(info[3]) + ')' : '') +
     '<br><b>Tecnici registrati:</b> ' + righe.length + '</p>' +
+    '<p style="font-size:15px"><b>' + esc(riepilogo) + '</b></p>' +
     '<table style="border-collapse:collapse">' +
     '<tr>' + intest.map(function (h) { return '<th style="' + stile + 'background:#eee">' + h + '</th>'; }).join('') + '</tr>' +
     righe.map(function (r) {
@@ -566,7 +573,7 @@ function inviaMailGara_(ss, gara, destinatarioScelto) {
     }).join('') + '</table>' +
     '<p>La delega è un\'autocertificazione del tecnico: la verifica spetta alla Federazione.</p>';
 
-  var testo = 'Registro tecnici - ' + gara + ' (' + data + ')\n' + righe.map(function (r) {
+  var testo = 'Registro tecnici - ' + gara + ' (' + data + ')\n' + riepilogo + '\n' + righe.map(function (r) {
     return celle(r).join(' | ');
   }).join('\n');
 

@@ -83,3 +83,10 @@ Con un qualsiasi server statico (`python3 -m http.server`) apri `http://localhos
 
 ## Traccia degli aggiornamenti
 Ogni aggiornamento di tecnici e gare confronta l'elenco con quello precedente e scrive le differenze (aggiunti, rimossi, modificati) nel foglio «Storico aggiornamenti»; sono consultabili anche in Impostazioni → Storico → «Aggiornamenti dati».
+
+
+## Novità v18.15
+- «Tecnico non in elenco»: registrazione come 🔴 con nota «non in albo».
+- Contatori per esito in testa al registro e riepilogo all'inizio della mail.
+- Riapertura di una gara chiusa (Impostazioni → Avanzate, codice amministratore).
+- Disconnessione automatica per inattività (Impostazioni → Generale, predefinito 10 minuti).

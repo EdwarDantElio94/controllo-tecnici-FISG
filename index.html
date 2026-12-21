@@ -75,6 +75,7 @@
               <ul id="suggerimenti" role="listbox" hidden></ul>
             </div>
             <p id="notaTecnico" class="nota gia-registrato" hidden></p>
+            <button type="button" id="nonInElenco" class="secondario" hidden>Tecnico non in elenco: registra come 🔴</button>
           </div>
 
           <div class="campo c-disciplina">
@@ -128,6 +129,7 @@
             <h2 id="titoloRegistro">Registrazioni</h2>
             <button id="aggiornaRegistro" class="secondario">Aggiorna</button>
           </div>
+          <p id="contatori" class="conteggi" hidden></p>
           <div class="filtri-registro">
             <input id="cercaRegistro" type="search" placeholder="Cerca tecnico, atleta, nota…" aria-label="Cerca nel registro">
             <select id="filtroEsito" aria-label="Filtra per esito">
@@ -157,7 +159,7 @@
           <p class="nota">L'indirizzo predefinito resta sempre in copia. Se lasci vuoto, la mail va solo a quello.</p>
           <button id="inviaMail" class="secondario grande">Invia il registro via mail</button>
           <button id="chiudiGara" class="secondario grande pericolo">Chiudi gara e invia</button>
-          <p class="nota">"Chiudi gara e invia" manda il registro e lo rende di sola lettura, in modo definitivo.</p>
+          <p class="nota">"Chiudi gara e invia" manda il registro e lo rende di sola lettura. Solo l'amministratore può riaprirla.</p>
 
         </div>
         <div class="scheda">
@@ -203,6 +205,17 @@
             <label class="spunta"><input type="checkbox" data-mantieni="atleta"> Atleta</label>
             <label class="spunta"><input type="checkbox" data-mantieni="delega"> Delega</label>
             <label class="spunta"><input type="checkbox" data-mantieni="nota"> Nota</label>
+
+            <h3 class="imp-gruppo">Disconnessione automatica</h3>
+            <p class="nota">Dopo questo tempo senza toccare lo schermo l'app torna alla schermata del codice (30 secondi prima compare un avviso).</p>
+            <select id="inattivita" aria-label="Disconnessione automatica">
+              <option value="0">Mai</option>
+              <option value="2">Dopo 2 minuti</option>
+              <option value="5">Dopo 5 minuti</option>
+              <option value="10">Dopo 10 minuti</option>
+              <option value="30">Dopo 30 minuti</option>
+              <option value="60">Dopo 60 minuti</option>
+            </select>
 
             <h3 class="imp-gruppo">Dimensione del testo</h3>
             <div class="segmenti" id="dimensioneTesto" role="radiogroup" aria-label="Dimensione del testo">
@@ -273,6 +286,15 @@
             <label for="codiceAdminReset">Codice amministratore</label>
             <input id="codiceAdminReset" type="password" autocomplete="off">
             <button type="button" id="azzeraRegistro" class="secondario grande pericolo">Azzera il registro di questa gara</button>
+
+            <h3 class="imp-gruppo">Riapri una gara chiusa</h3>
+            <p class="nota">Rimette la gara in modalità normale: si può di nuovo registrare, modificare ed eliminare. Serve il codice amministratore.</p>
+            <label for="garaDaRiaprire">Gara chiusa</label>
+            <select id="garaDaRiaprire"></select>
+            <label for="codiceAdminRiapri">Codice amministratore</label>
+            <input id="codiceAdminRiapri" type="password" autocomplete="off">
+            <button type="button" id="riapriGara" class="secondario grande">Riapri la gara</button>
+            <p id="riapriMsg" class="nota" hidden></p>
           </section>
         </div>
       </div>
@@ -281,6 +303,14 @@
         <button type="button" id="salvaImpostazioni" class="primario">OK</button>
         <button type="button" id="annullaImpostazioni" class="secondario">Annulla</button>
       </div>
+    </form>
+  </dialog>
+
+  <dialog id="inattivo" aria-labelledby="titoloInattivo">
+    <form method="dialog" class="impostazioni-corpo">
+      <h2 id="titoloInattivo">Sei ancora qui?</h2>
+      <p id="inattivoTesto">Per inattività verrai disconnesso tra 30 secondi.</p>
+      <button type="button" id="restaConnesso" class="primario grande">Rimani connesso</button>
     </form>
   </dialog>
 
@@ -298,6 +328,7 @@
           <li>Scrivi <strong>Cognome e Nome</strong> del tecnico e sceglilo dai suggerimenti (se compare "già registrato", controlla di non duplicare).</li>
           <li>Indica <strong>Disciplina</strong> e <strong>Fascia</strong> della <strong>Gara</strong>. <strong>Categoria, nome dell'atleta e Nota</strong> sono facoltativi.</li>
           <li>Spunta "Delega?" solo se il tecnico dichiara di avere la delega. <strong>ATTENZIONE:</strong> è un'autocertificazione, la verifica spetta alla Federazione.</li>
+          <li>Se il tecnico <strong>non è nell'elenco</strong>, sotto il nome compare "Tecnico non in elenco": registra come 🔴 con la nota "non in albo" (disciplina e fascia non servono).</li>
           <li>L'<strong>Esito</strong> compare appena hai compilato tecnico, disciplina e fascia. Leggilo e premi <strong>Registra</strong>. Per più atleti dello stesso tecnico usa il pulsante <strong>+ altro atleta</strong>.</li>
         </ol>
       </details>
@@ -333,7 +364,7 @@
         <summary>A fine gara</summary>
         <ul>
           <li><strong>Invia il registro via mail</strong> manda il registro senza chiuderlo. Ricordati di inserire la mail a cui inviare il registro.</li>
-          <li><strong>Chiudi gara e invia</strong> lo manda e lo rende di sola lettura, in modo definitivo. Dopo la chiusura la gara ha il lucchetto 🔒 nel menù e non si può più registrare, modificare o eliminare.</li>
+          <li><strong>Chiudi gara e invia</strong> lo manda e lo rende di sola lettura. Dopo la chiusura la gara ha il lucchetto 🔒 nel menù e non si può più registrare, modificare o eliminare. Solo l'amministratore può riaprirla (Impostazioni → Avanzate).</li>
           <li><strong>CSV</strong> e <strong>PDF</strong> nel registro per scaricarlo o stamparlo (il PDF si ottiene dalla stampa del browser: "Salva come PDF").</li>
         </ul>
       </details>
@@ -344,6 +375,7 @@
           <li>Si entra con il <strong>codice personale</strong> che ti ha dato l'amministratore. Se non funziona o è scaduto, chiedi a lui. Il nome del rilevatore è bloccato sul nome del tuo codice.</li>
           <li>In <strong>Impostazioni</strong> (menù a sinistra): <strong>Generale</strong> (cosa resta compilato, dimensione del testo), <strong>Gare</strong> (quali mostrare), <strong>Rilevatori</strong> e <strong>Avanzate</strong> (solo amministratore), <strong>Storico</strong> (tutte le operazioni). Le modifiche si applicano con OK.</li>
           <li>L'elenco tecnici e gare viene da FISG e si aggiorna una volta al mese; se vedi un avviso giallo in alto, l'elenco è vecchio.</li>
+          <li>Dopo un po' di inattività (di solito 10 minuti) l'app ti avvisa e poi ti disconnette: tocca <strong>Rimani connesso</strong> per continuare. Il tempo si cambia in Impostazioni → Generale.</li>
           <li><strong>Tema</strong> chiaro/scuro e <strong>Guida</strong> sono sempre nell'intestazione.</li>
         </ul>
       </details>
@@ -385,7 +417,7 @@
     <a href="https://www.fisg.it/calendario-artistico/" target="_blank" rel="noopener">calendario gare</a> ·
     <a href="https://www.fisg.it/wp-content/uploads/2019/09/Patt.-Figura-C.N.A..pdf" target="_blank" rel="noopener">qualifiche tecnici - art. 15</a> ·
     <a href="https://www.fisg.it/" target="_blank" rel="noopener">www.fisg.it</a>
-    <span class="versione" title="Versione della pagina">· v18.14-b</span>
+    <span class="versione" title="Versione della pagina">· v18.15</span>
   </footer>
 
   <div id="avviso" class="avviso" role="status" aria-live="polite" hidden><span id="avvisoTesto"></span><button id="avvisoAzione" type="button" hidden></button></div>

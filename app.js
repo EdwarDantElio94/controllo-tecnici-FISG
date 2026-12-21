@@ -16,6 +16,7 @@
     mantieni: { disciplina: true, fascia: true, categoria: true, atleta: false, delega: false, nota: false },
     testo: 'normale',
     nascondiGiorni: 30,   // 0 = mostra tutte le gare
+    inattivita: 10,       // minuti prima della disconnessione automatica (0 = mai)
     tipi: null            // null = tutti i tipi; altrimenti elenco dei tipi mostrati ('' = tipo non noto)
   };
   var DIMENSIONI = { normale: '100%', grande: '118%', enorme: '135%' };
@@ -30,6 +31,7 @@
       });
       if (DIMENSIONI[salvate.testo]) impostazioni.testo = salvate.testo;
       if (typeof salvate.nascondiGiorni === 'number') impostazioni.nascondiGiorni = salvate.nascondiGiorni;
+      if ([0, 2, 5, 10, 30, 60].indexOf(salvate.inattivita) >= 0) impostazioni.inattivita = salvate.inattivita;
       if (Array.isArray(salvate.tipi)) impostazioni.tipi = salvate.tipi;
     } catch (e) { /* impostazioni non leggibili: restano quelle predefinite */ }
     applicaDimensioneTesto();
@@ -156,11 +158,13 @@
     $('apriGuida').hidden = true;
     $('accesso').hidden = false;
     $('codice').value = '';
+    $('codiceAdminRiapri').value = '';
   }
 
   /* ---------- interfaccia ---------- */
 
   function avvia() {
+    ultimaAttivita = Date.now();
     $('apriImpostazioni').hidden = false;
     $('apriGuida').hidden = false;
     // alla prima entrata su questo dispositivo la guida si apre da sola
@@ -386,6 +390,19 @@
     el.textContent = n ? '⚠ Già registrato in questa gara' + (n > 1 ? ' (' + n + ' volte)' : '') + ': controlla di non duplicare.' : '';
   }
 
+  // Il pulsante compare solo se il nome scritto non corrisponde a nessun tecnico in elenco
+  function aggiornaNonInElenco() {
+    var nome = stato.tecnico.trim();
+    var si = !!(stato.dati && stato.gara && !stato.chiusa && nome.length >= 3 && !corrispondenze(nome).length);
+    $('nonInElenco').hidden = !si;
+  }
+
+  function registraNonInElenco() {
+    var nome = stato.tecnico.trim();
+    if (!nome || !window.confirm('"' + nome + '" non risulta in elenco.\nRegistrarlo comunque come 🔴 NON VALIDO (nota: "non in albo")?')) return;
+    registra(false, true);
+  }
+
   function chiudiSuggerimenti() {
     $('suggerimenti').hidden = true;
     $('tecnico').setAttribute('aria-expanded', 'false');
@@ -394,6 +411,7 @@
   function scegliTecnico(nome) {
     $('tecnico').value = nome;
     stato.tecnico = nome;
+    aggiornaNonInElenco();
     mostraNotaTecnico();
     chiudiSuggerimenti();
     pianificaControllo(0);
@@ -523,11 +541,11 @@
     }).catch(function (e) { avviso(e.message, 6000); });
   }
 
-  function registra(altro) {
+  function registra(altro, nonInElenco) {
     var rilevatore = $('rilevatore').value.trim();
     if (!rilevatore) { avviso('Indica il nome del rilevatore.'); $('rilevatore').focus(); return; }
     memo('rilevatore', rilevatore);
-    var bottone = altro ? $('registraAltro') : $('registra');
+    var bottone = nonInElenco ? $('nonInElenco') : (altro ? $('registraAltro') : $('registra'));
     var testoPrima = bottone.textContent;
     occupato(true, bottone, 'Registro…');
     $('registra').disabled = true; $('registraAltro').disabled = true;
@@ -535,10 +553,12 @@
     p.atleta = $('atleta').value.trim();
     p.nota = $('nota').value.trim();
     p.rilevatore = rilevatore;
+    if (nonInElenco) p.nonInElenco = true;
     function fine() {
       occupato(false, bottone);
       bottone.textContent = testoPrima;
       abilitaRegistra(!!stato.risultato);
+      aggiornaNonInElenco();
     }
     function dopoRegistrazione() {
       if (altro) {
@@ -555,6 +575,7 @@
         $('tecnico').focus();
       }
       mostraNotaTecnico();
+      aggiornaNonInElenco();
     }
     api('registra', p).then(function (r) {
       fine();
@@ -666,6 +687,10 @@
     elenco.textContent = '';
     var tutte = stato.registro;
     var righe = tutte.filter(passaFiltri);
+    var conteggio = { valido: 0, verificare: 0, nonvalido: 0 };
+    tutte.forEach(function (x) { var k = classeEsito(x); if (conteggio[k] !== undefined) conteggio[k]++; });
+    $('contatori').hidden = !tutte.length;
+    $('contatori').textContent = tutte.length + (tutte.length === 1 ? ' registrato' : ' registrati') + ': 🟢 ' + conteggio.valido + ' · 🟡 ' + conteggio.verificare + ' · 🔴 ' + conteggio.nonvalido;
     $('titoloRegistro').textContent = 'Registrazioni' +
       (tutte.length ? ' (' + (righe.length === tutte.length ? tutte.length : righe.length + ' di ' + tutte.length) + ')' : '') +
       ' - ' + (stato.gara || '');
@@ -747,6 +772,7 @@
     box.hidden = !chiusa;
     box.textContent = chiusa ? '🔒 Gara chiusa' + (stato.chiusa !== 'chiusa' ? ' il ' + stato.chiusa : '') + ': il registro è in sola lettura.' : '';
     $('chiudiGara').disabled = chiusa;
+    aggiornaNonInElenco();
     $('azzeraRegistro').disabled = chiusa;
     $('eliminaSelezionate').hidden = chiusa;
     abilitaRegistra(!!stato.risultato);
@@ -769,7 +795,7 @@
     }
     if (leggiCoda().length && !window.confirm('Ci sono registrazioni ancora in attesa di invio su questo dispositivo: non sarebbero nel registro. Continuare lo stesso?')) return;
     if (!window.confirm('Inviare il registro di "' + stato.gara + '"' + (email ? ' a ' + email : '') +
-      ' e CHIUDERE la gara?\n\nDopo la chiusura il registro è di sola lettura e non si può riaprire dall\'app.')) return;
+      ' e CHIUDERE la gara?\n\nDopo la chiusura il registro è di sola lettura; solo l\'amministratore può riaprirlo.')) return;
     memo('email', email);
     var bottone = $('chiudiGara');
     occupato(true, bottone, 'Invio e chiusura…');
@@ -785,6 +811,109 @@
       avviso('Mail inviata a ' + r.destinatario + (r.copia ? ' (copia a ' + r.copia + ')' : '') + ' - ' + r.n + ' registrazioni. Gara chiusa.', 9000);
       caricaRegistro();
     }).catch(function (e) { occupato(false, bottone); avviso(e.message, 6000); });
+  }
+
+  /* ---------- riapertura di una gara chiusa (amministratore) ---------- */
+
+  function messaggioRiapri(testo) {
+    var el = $('riapriMsg');
+    el.textContent = testo || '';
+    el.hidden = !testo;
+  }
+
+  function riempiGareChiuse() {
+    var sel = $('garaDaRiaprire');
+    sel.textContent = '';
+    var chiuse = (stato.dati ? stato.dati.gare : []).filter(function (g) { return g.chiusa; });
+    chiuse.forEach(function (g) {
+      var o = document.createElement('option');
+      o.value = g.nome; o.textContent = (g.data ? formatoData(g.data) + ' - ' : '') + g.nome;
+      sel.appendChild(o);
+    });
+    if (!chiuse.length) { var v = document.createElement('option'); v.value = ''; v.textContent = 'Nessuna gara chiusa'; sel.appendChild(v); }
+    if (stato.gara && chiuse.some(function (g) { return g.nome === stato.gara; })) sel.value = stato.gara;
+    $('riapriGara').disabled = !chiuse.length;
+  }
+
+  // aggiorna l'elenco delle gare chiuse (potrebbero essere state chiuse da un altro dispositivo)
+  function aggiornaGareChiuse() {
+    riempiGareChiuse();
+    api('accesso').then(function (r) {
+      if (!r.ok || !r.dati || !Array.isArray(r.dati.gare) || !stato.dati) return;
+      var chiusa = {};
+      r.dati.gare.forEach(function (g) { chiusa[g.nome] = !!g.chiusa; });
+      stato.dati.gare.forEach(function (g) { if (chiusa[g.nome] !== undefined) g.chiusa = chiusa[g.nome]; });
+      riempiGareChiuse();
+    }).catch(function () { /* resta l'elenco già noto */ });
+  }
+
+  function riapriGara() {
+    var gara = $('garaDaRiaprire').value;
+    var codiceAdmin = $('codiceAdminRiapri').value;
+    messaggioRiapri('');
+    if (!gara) { messaggioRiapri('Nessuna gara da riaprire.'); return; }
+    if (!codiceAdmin) { messaggioRiapri('Inserisci il codice amministratore.'); return; }
+    if (!window.confirm('Riaprire la gara "' + gara + '"? Si potrà di nuovo registrare, modificare ed eliminare.')) return;
+    var bottone = $('riapriGara');
+    occupato(true, bottone, 'Riapro…');
+    api('riapri', { gara: gara, codiceAdmin: codiceAdmin }).then(function (r) {
+      occupato(false, bottone);
+      if (!r.ok) { messaggioRiapri(r.errore || 'Riapertura non riuscita.'); return; }
+      $('codiceAdminRiapri').value = '';
+      var g = stato.dati.gare.filter(function (x) { return x.nome === gara; })[0];
+      if (g) g.chiusa = false;
+      if (stato.gara === gara) stato.chiusa = '';
+      sincronizzaChiusura();
+      riempiGareChiuse();
+      messaggioRiapri('Gara riaperta: ' + gara);
+      if (stato.gara === gara) caricaRegistro();
+    }).catch(function (e) { occupato(false, bottone); messaggioRiapri(e.message); });
+  }
+
+  /* ---------- disconnessione automatica per inattività ---------- */
+
+  var ultimaAttivita = Date.now();
+  var AVVISO_MS = 30000;
+  var controlloInattivita = null;
+
+  function segnaAttivita() {
+    if ($('inattivo').open) return;   // con l'avviso aperto conta solo "Rimani connesso"
+    ultimaAttivita = Date.now();
+  }
+
+  function chiudiDialogo(id) {
+    var d = $(id);
+    if (d.open) { if (d.close) d.close(); else d.removeAttribute('open'); }
+  }
+
+  function verificaInattivita() {
+    var minuti = impostazioni.inattivita;
+    if (!stato.codice || !stato.dati || !minuti) { chiudiDialogo('inattivo'); return; }
+    var limite = minuti * 60000;
+    var fermo = Date.now() - ultimaAttivita;
+    if (fermo >= limite) {
+      ['inattivo', 'impostazioni', 'guida', 'modificaVoce'].forEach(chiudiDialogo);
+      esci();
+      $('erroreAccesso').textContent = 'Disconnesso per inattività. Inserisci di nuovo il codice.';
+      $('erroreAccesso').hidden = false;
+      return;
+    }
+    if (fermo >= limite - AVVISO_MS) {
+      var d = $('inattivo');
+      if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
+      $('inattivoTesto').textContent = 'Per inattività verrai disconnesso tra ' + Math.max(0, Math.ceil((limite - fermo) / 1000)) + ' secondi.';
+    } else {
+      chiudiDialogo('inattivo');
+    }
+  }
+
+  function avviaControlloInattivita() {
+    ['pointerdown', 'keydown', 'touchstart', 'scroll', 'input'].forEach(function (ev) {
+      document.addEventListener(ev, segnaAttivita, { passive: true, capture: true });
+    });
+    $('restaConnesso').addEventListener('click', function () { chiudiDialogo('inattivo'); ultimaAttivita = Date.now(); });
+    $('inattivo').addEventListener('cancel', function (ev) { ev.preventDefault(); chiudiDialogo('inattivo'); ultimaAttivita = Date.now(); });
+    controlloInattivita = setInterval(verificaInattivita, 1000);
   }
 
   /* ---------- esportazione: CSV e PDF ---------- */
@@ -1319,6 +1448,7 @@
     });
     $('formImpostazioni').querySelector('.imp-pagine').scrollTop = 0;
     if (nome === 'storico') mostraStorico(false);
+    if (nome === 'avanzate') { messaggioRiapri(''); aggiornaGareChiuse(); }
   }
 
   function chiudiImpostazioni() {
@@ -1332,6 +1462,8 @@
       c.checked = !!bozza.mantieni[c.dataset.mantieni];
     });
     $('nascondiGare').value = String(bozza.nascondiGiorni);
+    $('inattivita').value = String(bozza.inattivita);
+    messaggioRiapri('');
     aggiornaSegmentoTesto();
     riempiFiltroTipi();
     $('azzeraRegistro').disabled = !!stato.chiusa;
@@ -1371,6 +1503,8 @@
       });
     });
     $('nascondiGare').addEventListener('change', function () { bozza.nascondiGiorni = Number(this.value); });
+    $('inattivita').addEventListener('change', function () { bozza.inattivita = Number(this.value); });
+    $('riapriGara').addEventListener('click', riapriGara);
   }
 
   /* ---------- eventi ---------- */
@@ -1403,6 +1537,7 @@
       stato.tecnico = this.value;
       mostraNotaTecnico();
       mostraSuggerimenti();
+      aggiornaNonInElenco();
       // Il controllo parte da solo solo se il nome è in elenco; per un nome non in elenco serve Invio o uscire dal campo
       if (nomeNoto(this.value)) pianificaControllo(500); else { stato.risultato = null; abilitaRegistra(false); mostraEsito(null); }
     });
@@ -1430,6 +1565,7 @@
     });
 
     $('categoria').addEventListener('change', function () { stato.categoria = this.value; pianificaControllo(0); });
+    $('nonInElenco').addEventListener('click', registraNonInElenco);
     $('atleta').addEventListener('input', function () { stato.atleta = this.value; });
     $('delega').addEventListener('change', function () { stato.delega = this.checked; pianificaControllo(0); });
     $('registra').addEventListener('click', function () { registra(false); });
@@ -1468,6 +1604,7 @@
 
   caricaImpostazioni();
   collega();
+  avviaControlloInattivita();
   desktop.addEventListener('change', applicaLayout);
   var codiceSalvato = memo('codice');
   if (codiceSalvato) {

@@ -340,6 +340,7 @@ function gestisci_(req) {
     case 'reset':     return resetWeb_(ss, req);
     case 'mail':      return mailWeb_(ss, req);
     case 'chiudi':    return chiudiWeb_(ss, req);
+    case 'riapri':    return riapriWeb_(ss, req);
     case 'storico':   return storicoWeb_(ss, req);
     case 'rilevatori': return rilevatoriWeb_(ss, req);
     case 'storicoRil': return storicoRilevatoriWeb_(ss, req);
@@ -396,8 +397,17 @@ function registraWeb_(ss, req) {
   if (!lock.tryLock(15000)) return { ok: false, errore: 'Sistema occupato, riprova.' };
   try {
     if (garaChiusa_(ss, p.gara)) return { ok: false, errore: ERRORE_CHIUSA };
-    var r = valutaRichiesta_(ss, p);
-    if (!r.completo) return { ok: false, errore: 'Compila gara, tecnico, disciplina e fascia.' };
+    var r;
+    if (req.nonInElenco === true) {
+      // Tecnico non presente nell'albo: si registra comunque, sempre come NON VALIDO
+      if (!p.gara || !p.tecnico) return { ok: false, errore: 'Indica gara e tecnico.' };
+      if (cercaTecnico_(ss, p.tecnico).length) return { ok: false, errore: 'Il tecnico è presente in elenco: usa la registrazione normale.' };
+      r = { tipo: tipoGara_(ss, p.gara), qualifica: 'Non in elenco', esito: 'NON VALIDO', motivo: 'Tecnico non presente nell\'albo FISG', completo: true };
+      p.nota = pulisciTesto_('non in albo' + (p.nota ? ' - ' + p.nota : ''), 200);
+    } else {
+      r = valutaRichiesta_(ss, p);
+      if (!r.completo) return { ok: false, errore: 'Compila gara, tecnico, disciplina e fascia.' };
+    }
     var esito = inserisciRegistrazione_(ss, p, r);
     if (!esito.registrato) return { ok: true, registrato: false, quando: esito.quando, risultato: r };
     registraStorico_(ss, req, 'Registrazione', p.gara, descriviVoce_(p.tecnico, p.disciplina, p.fascia, p.atleta, ETICHETTE_ESITO[r.esito]));
@@ -559,6 +569,29 @@ function chiudiWeb_(ss, req) {
     registraStorico_(ss, req, 'Chiusura gara', gara, 'Registro inviato (' + r.n + ' registrazioni) e gara chiusa');
     return { ok: true, n: r.n, destinatario: mascheraEmail_(r.destinatario), copia: mascheraEmail_(r.copia),
       chiusa: dataOraChiusura_(garaChiusa_(ss, gara)) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Riapre una gara chiusa (codice amministratore): toglie la riga dal foglio Chiusure
+function riapriWeb_(ss, req) {
+  var e = erroreAdmin_(req);
+  if (e) return e;
+  var gara = parametri_(ss, req).gara;
+  if (!gara) return { ok: false, errore: 'Seleziona una gara.' };
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { ok: false, errore: 'Sistema occupato, riprova.' };
+  try {
+    var sh = ss.getSheetByName(FOGLIO_CHIUSURE);
+    var righe = righe_(ss, FOGLIO_CHIUSURE);
+    var n = 0;
+    for (var i = righe.length - 1; i >= 0; i--) {
+      if (String(righe[i][0]) === gara) { sh.deleteRow(i + 2); n++; }
+    }
+    if (!n) return { ok: false, errore: 'La gara non è chiusa.' };
+    registraStorico_(ss, req, 'Riapertura gara', gara, 'Gara riaperta dall\'amministratore');
+    return { ok: true };
   } finally {
     lock.releaseLock();
   }
