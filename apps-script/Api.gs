@@ -343,6 +343,7 @@ function gestisci_(req) {
     case 'storico':   return storicoWeb_(ss, req);
     case 'rilevatori': return rilevatoriWeb_(ss, req);
     case 'storicoRil': return storicoRilevatoriWeb_(ss, req);
+    case 'storicoAgg': return storicoAggiornamentiWeb_(ss);
     case 'rilevatore': return rilevatoreWeb_(ss, req);
     case 'aggiorna':  return aggiornaWeb_(req);
     default:          return { ok: false, errore: 'Azione sconosciuta.' };
@@ -576,6 +577,17 @@ function storicoWeb_(ss, req) {
     });
   });
   return { ok: true, voci: out.slice(-200).reverse(), totale: out.length };
+}
+
+// Variazioni di tecnici e gare dopo ogni aggiornamento (visibili a chi ha un codice di accesso)
+function storicoAggiornamentiWeb_(ss) {
+  var out = righe_(ss, FOGLIO_STORICO_AGG).map(function (r) {
+    return {
+      ora: r[0] instanceof Date ? Utilities.formatDate(r[0], 'Europe/Rome', 'dd/MM/yyyy HH:mm') : String(r[0]),
+      elenco: String(r[1]), variazione: String(r[2]), voce: String(r[3]), dettaglio: String(r[4])
+    };
+  });
+  return { ok: true, voci: out.slice(-300).reverse(), totale: out.length };
 }
 
 function aggiornaWeb_(req) {

@@ -1019,6 +1019,27 @@
     }).catch(function (e) { avviso(e.message, 6000); });
   }
 
+  function mostraStoricoAgg() {
+    var elenco = $('elencoStorico');
+    elenco.textContent = '';
+    api('storicoAgg', {}).then(function (r) {
+      if (!r.ok || !r.voci) { avviso(r.errore || 'Storico non disponibile.', 6000); return; }
+      if (!r.voci.length) { var v = document.createElement('li'); v.textContent = 'Nessuna variazione registrata: dopo il prossimo aggiornamento compariranno qui tecnici e gare aggiunti, rimossi o modificati.'; elenco.appendChild(v); return; }
+      var simbolo = { 'Aggiunto': '➕ ', 'Rimosso': '➖ ', 'Modificato': '✏️ ' };
+      r.voci.forEach(function (x) {
+        var li = document.createElement('li');
+        var n = document.createElement('div'); n.className = 'nome'; n.textContent = (simbolo[x.variazione] || '') + x.variazione + ' — ' + x.voce;
+        var d = document.createElement('div'); d.className = 'dettaglio';
+        d.textContent = [x.ora, x.elenco, x.dettaglio].filter(Boolean).join(' · ');
+        li.appendChild(n); li.appendChild(d); elenco.appendChild(li);
+      });
+      if (r.totale > r.voci.length) {
+        var piu = document.createElement('li'); piu.textContent = 'Mostrate le ultime ' + r.voci.length + ' di ' + r.totale + ' (le altre sono nel foglio "Storico aggiornamenti").';
+        elenco.appendChild(piu);
+      }
+    }).catch(function (e) { avviso(e.message, 6000); });
+  }
+
   /* ---------- modifica di una voce ---------- */
 
   var voceInModifica = null;
@@ -1428,6 +1449,7 @@
     $('stampaPdf').addEventListener('click', stampaPdf);
     $('storicoGara').addEventListener('click', function () { mostraStorico(false); });
     $('storicoTutte').addEventListener('click', function () { mostraStorico(true); });
+    $('storicoAgg').addEventListener('click', mostraStoricoAgg);
     $('codaInvia').addEventListener('click', function () { inviaCoda(); });
     $('codaSvuota').addEventListener('click', svuotaCoda);
     window.addEventListener('online', function () { inviaCoda(); });

@@ -188,6 +188,7 @@ function aggiornaTecnici_(ss) {
 
   elenco.sort(function (a, b) { return a.nome < b.nome ? -1 : 1; });
   var sh = ss.getSheetByName(FOGLIO.TECNICI) || ss.insertSheet(FOGLIO.TECNICI);
+  var prima = istantaneaTecnici_(sh);   // per la traccia delle variazioni
   if (sh.getLastRow() < 1) {
     sh.getRange(1, 1, 1, 6).setValues([['Cognome', 'Nome', 'Artistico', 'Danza', 'Sincro', 'In regola (SI/NO)']]).setFontWeight('bold');
   }
@@ -197,6 +198,7 @@ function aggiornaTecnici_(ss) {
   area.setNumberFormat('@');
   area.setValues(valori);
 
+  try { registraVariazioni_(ss, 'Tecnici', variazioniTecnici_(prima, elenco)); } catch (e) { /* la traccia non deve mai bloccare l'aggiornamento */ }
   scriviGrezzo_(ss, 'Import_Tecnici', grezzo);
   return valori.length;
 }
@@ -293,11 +295,10 @@ function aggiornaGare_(ss) {
 
   // Il tipo di gara non è nell'elenco: lo ricordo da un aggiornamento all'altro (anche se corretto a mano)
   var noti = {};
-  if (sh.getLastRow() > 1) {
-    sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().forEach(function (r) {
-      if (r[3] && r[2]) noti[String(r[3])] = String(r[2]);
-    });
-  }
+  var gareVecchie = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues() : [];
+  gareVecchie.forEach(function (r) {
+    if (r[3] && r[2]) noti[String(r[3])] = String(r[2]);
+  });
   gare.forEach(function (g) { g.tipo = noti[g.id] || ''; });
   var tipi = completaTipi_(gare);
 
@@ -317,6 +318,8 @@ function aggiornaGare_(ss) {
   sh.getRange(2, 6, valori.length, 1).setNumberFormat('dd/MM/yyyy');
   sh.getRange(2, 3, valori.length, 1).setDataValidation(lista_(TIPI_GARA, true));
   sh.setFrozenRows(1);
+
+  try { registraVariazioni_(ss, 'Gare', variazioniGare_(gareVecchie, valori)); } catch (e) { /* la traccia non deve mai bloccare l'aggiornamento */ }
 
   var senzaTipo = gare.filter(function (g) { return !g.tipo; }).length;
   var dettaglio = [];
@@ -676,4 +679,102 @@ function scriviGrezzo_(ss, nome, righe) {
     return c;
   });
   sh.getRange(1, 1, dati.length, larghezza).setValues(dati);
+}
+
+
+/* ---------- TRACCIA DELLE VARIAZIONI (foglio "Storico aggiornamenti") ---------- */
+
+var FOGLIO_STORICO_AGG = 'Storico aggiornamenti';
+var STORICO_AGG_MAX_PER_VOLTA = 1000;
+
+function chiaveNome_(s) { return normalizza_(String(s || '')); }
+
+function dataBreve_(v) {
+  return v instanceof Date ? Utilities.formatDate(v, 'Europe/Rome', 'dd/MM/yyyy') : String(v === null || v === undefined ? '' : v).trim();
+}
+
+// Elenco tecnici com'è nel foglio adesso: chiave -> { nome, Artistico, Danza, Sincro }
+function istantaneaTecnici_(sh) {
+  var out = {};
+  if (!sh || sh.getLastRow() < 2) return out;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues().forEach(function (r) {
+    var nome = (String(r[0] || '') + ' ' + String(r[1] || '')).trim();
+    if (!nome) return;
+    out[chiaveNome_(nome)] = { nome: nome, Artistico: String(r[2] || ''), Danza: String(r[3] || ''), Sincro: String(r[4] || '') };
+  });
+  return out;
+}
+
+function qualificheTesto_(p) {
+  var t = ['Artistico', 'Danza', 'Sincro'].filter(function (d) { return p[d]; }).map(function (d) { return d + ': ' + p[d]; });
+  return t.length ? t.join('; ') : 'nessuna qualifica';
+}
+
+// Restituisce righe [variazione, voce, dettaglio]
+function variazioniTecnici_(prima, elenco) {
+  var righe = [];
+  var nuovi = {};
+  elenco.forEach(function (p) { nuovi[chiaveNome_(p.nome)] = p; });
+  if (!Object.keys(prima).length) return [['Primo caricamento', elenco.length + ' tecnici', 'Elenco caricato per la prima volta']];
+  elenco.forEach(function (p) {
+    var k = chiaveNome_(p.nome), v = prima[k];
+    if (!v) { righe.push(['Aggiunto', p.nome, qualificheTesto_(p)]); return; }
+    var diff = ['Artistico', 'Danza', 'Sincro'].filter(function (d) { return v[d] !== p[d]; }).map(function (d) {
+      return d + ': ' + (v[d] || '—') + ' → ' + (p[d] || '—');
+    });
+    if (diff.length) righe.push(['Modificato', p.nome, diff.join('; ')]);
+  });
+  Object.keys(prima).forEach(function (k) {
+    if (!nuovi[k]) righe.push(['Rimosso', prima[k].nome, qualificheTesto_(prima[k])]);
+  });
+  return righe;
+}
+
+// vecchie e nuove: righe del foglio Gare [nome, data, tipo, id, luogo, dataFine, dateTesto]
+function variazioniGare_(vecchie, nuove) {
+  function senzaData(n) { return String(n || '').replace(/\s*\(\d{2}\/\d{2}\/\d{4}\)\s*$/, ''); }
+  function chiave(r) { return r[3] ? 'id' + String(r[3]) : 'n' + chiaveNome_(senzaData(r[0])) + '|' + dataBreve_(r[1]); }
+  function descr(r) {
+    var date = [dataBreve_(r[1]), dataBreve_(r[5])].filter(Boolean).join(' – ');
+    return [date, r[2] ? 'Tipo: ' + r[2] : '', r[4]].filter(Boolean).join(' · ');
+  }
+  var vec = {}, nuo = {};
+  vecchie.forEach(function (r) { if (String(r[0] || '').trim()) vec[chiave(r)] = r; });
+  nuove.forEach(function (r) { nuo[chiave(r)] = r; });
+  if (!Object.keys(vec).length) return [['Primo caricamento', nuove.length + ' gare', 'Calendario caricato per la prima volta']];
+  var righe = [];
+  nuove.forEach(function (r) {
+    var v = vec[chiave(r)];
+    if (!v) { righe.push(['Aggiunto', senzaData(r[0]), descr(r)]); return; }
+    var diff = [];
+    if (chiaveNome_(senzaData(v[0])) !== chiaveNome_(senzaData(r[0]))) diff.push('Nome: ' + senzaData(v[0]) + ' → ' + senzaData(r[0]));
+    if (dataBreve_(v[1]) !== dataBreve_(r[1]) || dataBreve_(v[5]) !== dataBreve_(r[5])) {
+      diff.push('Date: ' + ([dataBreve_(v[1]), dataBreve_(v[5])].filter(Boolean).join(' – ') || '—') + ' → ' + ([dataBreve_(r[1]), dataBreve_(r[5])].filter(Boolean).join(' – ') || '—'));
+    }
+    // il tipo viene letto a poco a poco: un tipo che compare o sparisce non è una variazione vera
+    if (v[2] && r[2] && String(v[2]) !== String(r[2])) diff.push('Tipo: ' + v[2] + ' → ' + r[2]);
+    if (String(v[4] || '').trim() !== String(r[4] || '').trim()) diff.push('Luogo: ' + (String(v[4] || '').trim() || '—') + ' → ' + (String(r[4] || '').trim() || '—'));
+    if (diff.length) righe.push(['Modificato', senzaData(r[0]), diff.join('; ')]);
+  });
+  Object.keys(vec).forEach(function (k) {
+    if (!nuo[k]) righe.push(['Rimosso', senzaData(vec[k][0]), descr(vec[k])]);
+  });
+  return righe;
+}
+
+// Aggiunge le variazioni in coda al foglio (una riga per voce; nessuna riga se non è cambiato nulla)
+function registraVariazioni_(ss, elenco, righe) {
+  if (!righe || !righe.length) return;
+  var sh = assicuraFoglio_(ss, FOGLIO_STORICO_AGG, ['Data e ora', 'Elenco', 'Variazione', 'Voce', 'Dettaglio']);
+  var ora = new Date();
+  var troncato = righe.length > STORICO_AGG_MAX_PER_VOLTA;
+  var usate = troncato ? righe.slice(0, STORICO_AGG_MAX_PER_VOLTA) : righe;
+  var valori = usate.map(function (r) {
+    return [ora, elenco, r[0], pulisciTesto_(r[1], 200), pulisciTesto_(r[2], 400)];
+  });
+  if (troncato) valori.push([ora, elenco, 'Nota', 'Altre variazioni', (righe.length - STORICO_AGG_MAX_PER_VOLTA) + ' variazioni non elencate']);
+  var inizio = sh.getLastRow() + 1;
+  sh.getRange(inizio, 1, valori.length, 1).setNumberFormat('dd/MM/yyyy HH:mm');
+  sh.getRange(inizio, 2, valori.length, 4).setNumberFormat('@');   // testo semplice: niente formule
+  sh.getRange(inizio, 1, valori.length, 5).setValues(valori);
 }

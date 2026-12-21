@@ -79,3 +79,7 @@ registrazione (disciplina, fascia, categoria, atleta, delega), la dimensione del
 ## Prova in locale
 
 Con un qualsiasi server statico (`python3 -m http.server`) apri `http://localhost:8000`. Serve comunque l'URL del backend.
+
+
+## Traccia degli aggiornamenti
+Ogni aggiornamento di tecnici e gare confronta l'elenco con quello precedente e scrive le differenze (aggiunti, rimossi, modificati) nel foglio «Storico aggiornamenti»; sono consultabili anche in Impostazioni → Storico → «Aggiornamenti dati».
