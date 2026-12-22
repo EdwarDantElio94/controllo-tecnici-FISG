@@ -598,7 +598,12 @@ function inviaMailGara_(ss, gara, destinatarioScelto) {
       return '<tr>' + celle(r).map(function (c, i) {
         var t = senzaEmoji(c), sfondo = '';
         if (i === 8) sfondo = t.indexOf('NON') === 0 ? 'background:#f4b6b6;' : t.indexOf('VERIFICARE') === 0 ? 'background:#fbe9a0;' : t.indexOf('VALIDO') === 0 ? 'background:#b9e5b9;' : '';
-        return '<td style="' + stilePdf + sfondo + (i === 8 ? 'font-weight:bold;' : '') + '">' + esc(t) + '</td>';
+        var pallino = '';
+        if (i === 8) {
+          var col = t.indexOf('NON') === 0 ? '#d32f2f' : t.indexOf('VERIFICARE') === 0 ? '#f2b705' : t.indexOf('VALIDO') === 0 ? '#2e9e3a' : '';
+          if (col) pallino = '<span style="background:' + col + ';color:' + col + ';">&nbsp;&nbsp;&nbsp;&nbsp;</span>&nbsp;';
+        }
+        return '<td style="' + stilePdf + sfondo + (i === 8 ? 'font-weight:bold;' : '') + '">' + pallino + esc(t) + '</td>';
       }).join('') + '</tr>';
     }).join('') + '</table>' +
     '<p style="font-size:8px">La delega è un\'autocertificazione del tecnico: la verifica spetta alla Federazione.</p></body></html>';
