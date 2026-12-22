@@ -138,11 +138,11 @@ input[type=email]:focus-visible { outline: 3px solid var(--focus); outline-offse
   }
   .scheda { margin-bottom: 0; }
   .gara-bar { grid-column: 1 / -1; display: grid; align-items: center; gap: 16px; padding: 10px 14px;
-    grid-template-columns: auto minmax(260px, 1fr) minmax(0, 30%); }
+    grid-template-columns: auto minmax(260px, 1fr) minmax(0, 34%); }
   .gara-bar label { margin: 0; }
   .gara-bar select { width: 100%; min-width: 0; max-width: 100%; }
-  .gara-bar .nota { margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
-  .gara-bar .nota a { white-space: nowrap; }
+  .gara-bar .nota { margin: 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; text-align: right; line-height: 1.3; }
+  .gara-bar .nota a { white-space: normal; }
   .schede { display: none; }
   #tab-controllo, #tab-registro, #tab-dati {
     display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding: 2px 2px 24px;
