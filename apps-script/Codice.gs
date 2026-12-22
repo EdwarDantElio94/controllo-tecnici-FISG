@@ -577,11 +577,37 @@ function inviaMailGara_(ss, gara, destinatarioScelto) {
     return celle(r).join(' | ');
   }).join('\n');
 
+  // Allegati: CSV (per Excel) e PDF (da stampare)
+  var nomeBase = ('Registro ' + gara + (data ? ' ' + data.replace(/\//g, '-') : '')).replace(/[^A-Za-z0-9À-ÿ ._-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Registro';
+  var csvCella = function (c) {
+    var t = String(c === null || c === undefined ? '' : c).replace(/\r?\n/g, ' ');
+    if (/^[=+\-@\t]/.test(t)) t = "'" + t;
+    return '"' + t.replace(/"/g, '""') + '"';
+  };
+  var csv = '\ufeff' + [intest].concat(righe.map(celle)).map(function (r) { return r.map(csvCella).join(';'); }).join('\r\n');
+  var senzaEmoji = function (c) { return String(c === null || c === undefined ? '' : c).replace(/🟢|🟡|🔴/g, '').trim(); };
+  var stilePdf = 'border:1px solid #999;padding:2px 4px;font-size:8px;';
+  var htmlPdf = '<html><head><meta charset="utf-8"><style>@page{size:A4 landscape;margin:10mm}</style></head><body style="font-family:Arial,sans-serif">' +
+    '<h3 style="margin:0 0 4px">Registro tecnici - ' + esc(gara) + '</h3>' +
+    '<p style="font-size:10px;margin:0 0 6px">' + esc([data, info[2], info[4]].filter(String).join(' · ')) + '<br>Tecnici registrati: ' + righe.length +
+    ' · Validi ' + conta.v + ' · Da verificare ' + conta.g + ' · Non validi ' + conta.r + '</p>' +
+    '<table style="border-collapse:collapse;width:100%">' +
+    '<tr>' + intest.map(function (h) { return '<th style="' + stilePdf + 'background:#eee">' + h + '</th>'; }).join('') + '</tr>' +
+    righe.map(function (r) {
+      return '<tr>' + celle(r).map(function (c) { return '<td style="' + stilePdf + '">' + esc(senzaEmoji(c)) + '</td>'; }).join('') + '</tr>';
+    }).join('') + '</table>' +
+    '<p style="font-size:8px">La delega è un\'autocertificazione del tecnico: la verifica spetta alla Federazione.</p></body></html>';
+  var allegati = [Utilities.newBlob(csv, 'text/csv', nomeBase + '.csv')];
+  try {
+    allegati.push(Utilities.newBlob(htmlPdf, 'text/html', nomeBase + '.html').getAs('application/pdf').setName(nomeBase + '.pdf'));
+  } catch (e) { /* se il PDF non si genera, la mail parte con testo e CSV */ }
+
   var invio = {
     to: destinatario,
     subject: 'Registro tecnici - ' + gara + (data ? ' (' + data + ')' : ''),
     body: testo,
-    htmlBody: html
+    htmlBody: html,
+    attachments: allegati
   };
   if (copia) invio.cc = copia;
   MailApp.sendEmail(invio);

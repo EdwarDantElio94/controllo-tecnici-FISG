@@ -90,3 +90,5 @@ Ogni aggiornamento di tecnici e gare confronta l'elenco con quello precedente e 
 - Contatori per esito in testa al registro e riepilogo all'inizio della mail.
 - Riapertura di una gara chiusa (Impostazioni → Avanzate, codice amministratore).
 - Disconnessione automatica per inattività (Impostazioni → Generale, predefinito 10 minuti).
+
+- Le mail del registro (invio semplice e «Chiudi gara e invia») includono gli allegati CSV e PDF.
