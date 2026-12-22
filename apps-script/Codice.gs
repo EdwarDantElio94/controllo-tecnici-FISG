@@ -327,6 +327,7 @@ function valuta_(trovati, disciplina, richiesto, delega) {
   var livello = grado_(t[disciplina]);
   // Il Maestro di Base è unico per tutte le discipline
   if (livello < 0 && DISCIPLINE.some(function (d) { return grado_(t[d]) === 0; })) livello = 0;
+  if (livello < 0 && DISCIPLINE.some(function (d) { return eAspirante_(t[d]); })) return res('NON VALIDO', 'Aspirante Maestro di base: qualifica non ancora ottenuta.');
   if (livello < 0) return res('NON VALIDO', 'Nessuna qualifica registrata per ' + disciplina + '.');
 
   // 2°, 3° e 4° livello: tutti gli atleti
@@ -344,6 +345,10 @@ function valuta_(trovati, disciplina, richiesto, delega) {
   }
   return res('NON VALIDO', 'Richiesto almeno il livello ' + nomeLivello(minimo) + '.');
 }
+
+// Aspirante Maestro di base: non ha ancora la qualifica (conta come nessuna qualifica)
+var ASPIRANTE = 'Aspirante Maestro di base';
+function eAspirante_(valore) { return /aspirante/i.test(String(valore || '')); }
 
 // MdB/Istruttore = 0, livelli 1-4; -1 = nessuna qualifica
 function grado_(valore) {
@@ -383,7 +388,8 @@ function descriviQualifiche_(t) {
   var parti = DISCIPLINE.filter(function (d) { return grado_(t[d]) >= 0; }).map(function (d) {
     return d + ': ' + (grado_(t[d]) === 0 ? 'MdB/Istruttore' : grado_(t[d]) + '° livello');
   });
-  var testo = parti.length ? parti.join(' | ') : 'Nessuna qualifica';
+  var aspirante = DISCIPLINE.some(function (d) { return eAspirante_(t[d]); });
+  var testo = parti.length ? parti.join(' | ') : (aspirante ? ASPIRANTE + ' (nessuna qualifica)' : 'Nessuna qualifica');
   return t.inRegola === 'NO' ? testo + ' (NON in regola)' : testo;
 }
 

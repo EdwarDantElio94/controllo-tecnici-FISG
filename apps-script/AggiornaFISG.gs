@@ -160,7 +160,7 @@ function aggiornaTecnici_(ss) {
           return celle.some(function (c) { return normalizza_(c) === normalizza_(d); });
         })[0];
         if (!disc) {
-          if (livello !== 'MdB') return;
+          if (livello !== 'MdB' && livello !== ASPIRANTE) return;
           disc = 'Artistico';
         }
       }
@@ -250,6 +250,8 @@ function livelloDaTesto_(testo) {
   if (m) return m[1] || m[2] || m[3];
   m = s.match(/\b(iv|iii|ii|i)\s*[°ºo]?\s*(?:livello|liv)\b/);
   if (m) return romani[m[1]];
+  // L'aspirante non ha ancora la qualifica: resta "Aspirante Maestro di base" (nessun livello)
+  if (/aspirante/.test(s)) return ASPIRANTE;
   if (/maestro di base|istruttore|\bmdb\b/.test(s)) return 'MdB';
   return '';
 }
