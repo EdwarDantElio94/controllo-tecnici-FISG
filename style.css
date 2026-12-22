@@ -138,7 +138,7 @@ input[type=email]:focus-visible { outline: 3px solid var(--focus); outline-offse
   }
   .scheda { margin-bottom: 0; }
   .gara-bar { grid-column: 1 / -1; display: grid; align-items: center; gap: 16px; padding: 10px 14px;
-    grid-template-columns: auto minmax(220px, 480px) minmax(0, 1fr); }
+    grid-template-columns: auto minmax(260px, 1fr) minmax(0, 30%); }
   .gara-bar label { margin: 0; }
   .gara-bar select { width: 100%; min-width: 0; max-width: 100%; }
   .gara-bar .nota { margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
