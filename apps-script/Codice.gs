@@ -578,14 +578,15 @@ function inviaMailGara_(ss, gara, destinatarioScelto) {
   }).join('\n');
 
   // Allegati: CSV (per Excel) e PDF (da stampare)
-  var nomeBase = ('Registro ' + gara + (data ? ' ' + data.replace(/\//g, '-') : '')).replace(/[^A-Za-z0-9À-ÿ ._-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Registro';
+  var nomeBase = ('Registro ' + gara + (data ? ' ' + data : '')).replace(/[\/\\]/g, '-').replace(/[^A-Za-z0-9À-ÿ ._-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Registro';
   var csvCella = function (c) {
     var t = String(c === null || c === undefined ? '' : c).replace(/\r?\n/g, ' ');
     if (/^[=+\-@\t]/.test(t)) t = "'" + t;
     return '"' + t.replace(/"/g, '""') + '"';
   };
-  var csv = '\ufeff' + [intest].concat(righe.map(celle)).map(function (r) { return r.map(csvCella).join(';'); }).join('\r\n');
+  // i pallini colorati non si vedono in CSV e PDF: al loro posto resta il testo dell'esito
   var senzaEmoji = function (c) { return String(c === null || c === undefined ? '' : c).replace(/🟢|🟡|🔴/g, '').trim(); };
+  var csv = '\ufeff' + [intest].concat(righe.map(celle)).map(function (r) { return r.map(function (c) { return csvCella(senzaEmoji(c)); }).join(';'); }).join('\r\n');
   var stilePdf = 'border:1px solid #999;padding:2px 4px;font-size:8px;';
   var htmlPdf = '<html><head><meta charset="utf-8"><style>@page{size:A4 landscape;margin:10mm}</style></head><body style="font-family:Arial,sans-serif">' +
     '<h3 style="margin:0 0 4px">Registro tecnici - ' + esc(gara) + '</h3>' +
@@ -594,7 +595,11 @@ function inviaMailGara_(ss, gara, destinatarioScelto) {
     '<table style="border-collapse:collapse;width:100%">' +
     '<tr>' + intest.map(function (h) { return '<th style="' + stilePdf + 'background:#eee">' + h + '</th>'; }).join('') + '</tr>' +
     righe.map(function (r) {
-      return '<tr>' + celle(r).map(function (c) { return '<td style="' + stilePdf + '">' + esc(senzaEmoji(c)) + '</td>'; }).join('') + '</tr>';
+      return '<tr>' + celle(r).map(function (c, i) {
+        var t = senzaEmoji(c), sfondo = '';
+        if (i === 8) sfondo = t.indexOf('NON') === 0 ? 'background:#f4b6b6;' : t.indexOf('VERIFICARE') === 0 ? 'background:#fbe9a0;' : t.indexOf('VALIDO') === 0 ? 'background:#b9e5b9;' : '';
+        return '<td style="' + stilePdf + sfondo + (i === 8 ? 'font-weight:bold;' : '') + '">' + esc(t) + '</td>';
+      }).join('') + '</tr>';
     }).join('') + '</table>' +
     '<p style="font-size:8px">La delega è un\'autocertificazione del tecnico: la verifica spetta alla Federazione.</p></body></html>';
   var allegati = [Utilities.newBlob(csv, 'text/csv', nomeBase + '.csv')];
