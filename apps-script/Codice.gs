@@ -481,7 +481,8 @@ function assicuraColonnaNota_(sh) {
 function inserisciRegistrazione_(ss, d, r) {
   var t = function (x) { return String(x === null || x === undefined ? '' : x); };
   var nuova = chiaveVoce_(d.gara, d.tecnico, d.disciplina, d.fascia, d.categoria, d.atleta);
-  var doppione = righe_(ss, FOGLIO.REGISTRO).filter(function (x) {
+  // con d.forza (conferma dell'utente) si registra anche se la voce esiste già
+  var doppione = d.forza === true ? null : righe_(ss, FOGLIO.REGISTRO).filter(function (x) {
     return chiaveVoce_(x[2], x[4], x[5], x[6], x[7], x[8]) === nuova;
   })[0];
   if (doppione) {

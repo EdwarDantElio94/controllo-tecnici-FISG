@@ -408,6 +408,7 @@ function registraWeb_(ss, req) {
       r = valutaRichiesta_(ss, p);
       if (!r.completo) return { ok: false, errore: 'Compila gara, tecnico, disciplina e fascia.' };
     }
+    p.forza = req.forza === true;
     var esito = inserisciRegistrazione_(ss, p, r);
     if (!esito.registrato) return { ok: true, registrato: false, quando: esito.quando, risultato: r };
     registraStorico_(ss, req, 'Registrazione', p.gara, descriviVoce_(p.tecnico, p.disciplina, p.fascia, p.atleta, ETICHETTE_ESITO[r.esito]));

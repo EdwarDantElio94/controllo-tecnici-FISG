@@ -100,6 +100,7 @@ function aggiornaDati() {
   if (!lock.tryLock(5000)) return 'Aggiornamento già in corso'; // un altro aggiornamento è già in corso
 
   var esiti = [];
+  variazioniUltime_ = { Tecnici: [], Gare: [] };
   try {
     try {
       var t0 = Date.now();
@@ -128,6 +129,7 @@ function aggiornaDati() {
   dp.setProperty('ultimoAggiornamento', quando);
   dp.setProperty('esitoAggiornamento', testoEsiti);
   scriviStatoNelFoglio_(ss);
+  try { mailAggiornamento_(ss, testoEsiti, quando, attesaOre); } catch (e) { /* la mail non deve mai bloccare l'aggiornamento */ }
   try { ss.toast(testoEsiti, 'Aggiornamento FISG', 8); } catch (e) { /* chiamato dalla web-app: nessuna interfaccia */ }
   return testoEsiti;
 }
@@ -687,6 +689,8 @@ function scriviGrezzo_(ss, nome, righe) {
 /* ---------- TRACCIA DELLE VARIAZIONI (foglio "Storico aggiornamenti") ---------- */
 
 var FOGLIO_STORICO_AGG = 'Storico aggiornamenti';
+var variazioniUltime_ = { Tecnici: [], Gare: [] };   // variazioni dell'aggiornamento in corso
+var MAIL_AGG_MAX_RIGHE = 300;
 var STORICO_AGG_MAX_PER_VOLTA = 1000;
 
 function chiaveNome_(s) { return normalizza_(String(s || '')); }
@@ -767,6 +771,7 @@ function variazioniGare_(vecchie, nuove) {
 // Aggiunge le variazioni in coda al foglio (una riga per voce; nessuna riga se non è cambiato nulla)
 function registraVariazioni_(ss, elenco, righe) {
   if (!righe || !righe.length) return;
+  if (variazioniUltime_[elenco]) variazioniUltime_[elenco] = righe.slice();   // serve alla mail di riepilogo
   var sh = assicuraFoglio_(ss, FOGLIO_STORICO_AGG, ['Data e ora', 'Elenco', 'Variazione', 'Voce', 'Dettaglio']);
   var ora = new Date();
   var troncato = righe.length > STORICO_AGG_MAX_PER_VOLTA;
@@ -779,4 +784,36 @@ function registraVariazioni_(ss, elenco, righe) {
   sh.getRange(inizio, 1, valori.length, 1).setNumberFormat('dd/MM/yyyy HH:mm');
   sh.getRange(inizio, 2, valori.length, 4).setNumberFormat('@');   // testo semplice: niente formule
   sh.getRange(inizio, 1, valori.length, 5).setValues(valori);
+}
+
+
+/* ---------- MAIL DI RIEPILOGO DOPO OGNI AGGIORNAMENTO ---------- */
+
+function mailAggiornamento_(ss, testoEsiti, quando, attesaOre) {
+  var dest = emailRegistro_();
+  if (!dest) return;   // indirizzo non impostato: nessuna mail
+  var esc = function (x) { return String(x === null || x === undefined ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  var errore = /NON/.test(testoEsiti);
+  var st = statoAggiornamento_(ss);
+  var conta = function (elenco, tipo) { return elenco.filter(function (r) { return r[0] === tipo; }).length; };
+  var blocchi = ['Tecnici', 'Gare'].map(function (nome) {
+    var v = variazioniUltime_[nome] || [];
+    var riga = nome + ': ' + (nome === 'Tecnici' ? st.tecnici : st.gare) + ' in elenco · ' +
+      (v.length ? conta(v, 'Aggiunto') + ' aggiunti, ' + conta(v, 'Rimosso') + ' rimossi, ' + conta(v, 'Modificato') + ' modificati' : 'nessuna variazione');
+    var testoRighe = v.slice(0, MAIL_AGG_MAX_RIGHE).map(function (r) { return '  ' + r[0] + ': ' + r[1] + (r[2] ? ' (' + r[2] + ')' : ''); });
+    if (v.length > MAIL_AGG_MAX_RIGHE) testoRighe.push('  … altre ' + (v.length - MAIL_AGG_MAX_RIGHE) + ' variazioni nel foglio "' + FOGLIO_STORICO_AGG + '"');
+    var htmlRighe = v.length ? '<ul>' + v.slice(0, MAIL_AGG_MAX_RIGHE).map(function (r) {
+      return '<li><b>' + esc(r[0]) + '</b>: ' + esc(r[1]) + (r[2] ? ' <span style="color:#555">(' + esc(r[2]) + ')</span>' : '') + '</li>';
+    }).join('') + (v.length > MAIL_AGG_MAX_RIGHE ? '<li>… altre ' + (v.length - MAIL_AGG_MAX_RIGHE) + ' variazioni nel foglio "' + esc(FOGLIO_STORICO_AGG) + '"</li>' : '') + '</ul>' : '';
+    return { testo: [riga].concat(testoRighe).join('\n'), html: '<p><b>' + esc(riga) + '</b></p>' + htmlRighe };
+  });
+  var prossimo = attesaOre >= 24 * 30 ? 'tra circa 30 giorni' : (attesaOre >= 24 ? 'entro un giorno' : 'tra circa un\'ora');
+  var oggetto = 'Aggiornamento tecnici e gare FISG - ' + (errore ? 'ATTENZIONE: problemi' : 'completato') + ' (' + quando + ')';
+  var intro = 'Aggiornamento del ' + quando + '. Esito: ' + testoEsiti + '. Prossimo aggiornamento automatico: ' + prossimo + '.';
+  MailApp.sendEmail({
+    to: dest,
+    subject: oggetto,
+    body: intro + '\n\n' + blocchi.map(function (b) { return b.testo; }).join('\n\n'),
+    htmlBody: '<h3>' + esc(oggetto) + '</h3><p>' + esc(intro) + '</p>' + blocchi.map(function (b) { return b.html; }).join('')
+  });
 }

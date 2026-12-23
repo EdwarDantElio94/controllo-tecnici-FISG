@@ -92,3 +92,5 @@ Ogni aggiornamento di tecnici e gare confronta l'elenco con quello precedente e 
 - Disconnessione automatica per inattività (Impostazioni → Generale, predefinito 10 minuti).
 
 - Le mail del registro (invio semplice e «Chiudi gara e invia») includono gli allegati CSV e PDF.
+
+- v18.17: conferma «Già registrato. Registrare di nuovo?» sui doppioni; dopo ogni aggiornamento di tecnici e gare arriva una mail di riepilogo (totali e variazioni) all'indirizzo del registro.

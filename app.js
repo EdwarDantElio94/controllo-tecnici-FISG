@@ -541,7 +541,7 @@
     }).catch(function (e) { avviso(e.message, 6000); });
   }
 
-  function registra(altro, nonInElenco) {
+  function registra(altro, nonInElenco, forza) {
     var rilevatore = $('rilevatore').value.trim();
     if (!rilevatore) { avviso('Indica il nome del rilevatore.'); $('rilevatore').focus(); return; }
     memo('rilevatore', rilevatore);
@@ -554,6 +554,7 @@
     p.nota = $('nota').value.trim();
     p.rilevatore = rilevatore;
     if (nonInElenco) p.nonInElenco = true;
+    if (forza) p.forza = true;
     function fine() {
       occupato(false, bottone);
       bottone.textContent = testoPrima;
@@ -581,7 +582,8 @@
       fine();
       if (!r.ok) { avviso(r.errore || 'Registrazione non riuscita.', 6000); if (/chiusa/.test(r.errore || '')) { stato.chiusa = stato.chiusa || 'chiusa'; sincronizzaChiusura(); } return; }
       if (!r.registrato) {
-        avviso('Già registrato il ' + r.quando + ' (stessa gara, tecnico e atleta): non aggiunto.', 7000);
+        // voce identica già presente: si registra di nuovo solo se l'utente conferma
+        if (window.confirm('Già registrato. Registrare di nuovo?\n(registrato il ' + r.quando + ')')) registra(altro, nonInElenco, true);
         return;
       }
       var u = { gara: p.gara, riga: r.riga, chiave: r.chiave, p: p };
