@@ -94,3 +94,6 @@ Ogni aggiornamento di tecnici e gare confronta l'elenco con quello precedente e 
 - Le mail del registro (invio semplice e «Chiudi gara e invia») includono gli allegati CSV e PDF.
 
 - v18.17: conferma «Già registrato. Registrare di nuovo?» sui doppioni; dopo ogni aggiornamento di tecnici e gare arriva una mail di riepilogo (totali e variazioni) all'indirizzo del registro.
+
+## APK Android
+La procedura «Crea APK» (scheda Actions del repository) genera `Tecnici-FISG.apk`, un involucro Android che apre la web-app online: gli aggiornamenti della pagina arrivano da soli, senza reinstallare. Per la firma servono i segreti `ANDROID_KEYSTORE_B64` e `ANDROID_KEYSTORE_PASSWORD` (mai nel repository).

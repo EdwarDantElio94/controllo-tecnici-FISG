@@ -1,0 +1,12 @@
+{
+  "appId": "app.controllotecnici.fisg",
+  "appName": "Tecnici FISG",
+  "webDir": "www",
+  "server": {
+    "url": "https://edwardantelio94.github.io/controllo-tecnici-FISG/",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
