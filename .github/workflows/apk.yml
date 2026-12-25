@@ -41,15 +41,24 @@ jobs:
 
       - name: Icona dell'app
         run: |
+          pip install --quiet pillow
           RES=android-app/android/app/src/main/res
           rm -f $RES/mipmap-anydpi-v26/*.xml
           rm -rf $RES/drawable-v24 $RES/drawable/ic_launcher_background.xml
-          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-            dir=$RES/mipmap-${d%%:*}; px=${d##*:}
-            convert icone/icona-maskable-512.png -resize ${px}x${px} $dir/ic_launcher.png
-            cp $dir/ic_launcher.png $dir/ic_launcher_round.png
-            rm -f $dir/ic_launcher_foreground.png
-          done
+          python3 - <<'PY'
+          import os
+          from PIL import Image
+          res = "android-app/android/app/src/main/res"
+          img = Image.open("icone/icona-maskable-512.png").convert("RGBA")
+          for nome, px in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):
+              d = os.path.join(res, "mipmap-" + nome)
+              ic = img.resize((px, px), Image.LANCZOS)
+              ic.save(os.path.join(d, "ic_launcher.png"))
+              ic.save(os.path.join(d, "ic_launcher_round.png"))
+              f = os.path.join(d, "ic_launcher_foreground.png")
+              if os.path.exists(f):
+                  os.remove(f)
+          PY
 
       - name: Compila (release, non firmato)
         working-directory: android-app/android
